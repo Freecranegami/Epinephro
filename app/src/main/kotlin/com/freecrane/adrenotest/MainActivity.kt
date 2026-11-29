@@ -1348,7 +1348,17 @@ class MainActivity : Activity() {
         sw.isChecked = Overrides.enabled(this, pkg)
         sw.setOnCheckedChangeListener { _, on ->
             holdRefresh(); Overrides.setEnabled(this, pkg, on)
-            outView.text = if (on) "Override files ON. Each time the game starts, files in its folder with the same name as an imported file are replaced first." else "Override files OFF. The game's files are left as they are."
+            if (on) {
+                outView.text = "Override files ON. Each time the game starts, files in its folder with the same name as an imported file are replaced first. The originals are kept aside."
+            } else if (guestRunning()) {
+                outView.text = "Override files OFF. The originals are put back the next time the game starts (it is running now)."
+            } else {
+                outView.text = "Override files OFF. Putting the originals back..."
+                Thread {
+                    val n = Overrides.restore(this, pkg)
+                    runOnUiThread { outView.text = if (n > 0) "Override files OFF. $n original file(s) are back in the game." else "Override files OFF. The game's own files are used."; refreshPage() }
+                }.start()
+            }
         }
         c.addView(texts("Override files", "Replace same-named files in the game's folder before it starts"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val imp = com.google.android.material.button.MaterialButton(this).apply {
@@ -1370,11 +1380,18 @@ class MainActivity : Activity() {
             r.addView(texts(f.name, Caches.fmt(f.length())), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val rm = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = "Remove"; isAllCaps = false
-                setOnClickListener { Overrides.remove(this@MainActivity, pkg, f.name); outView.text = "Removed ${f.name} from the list. Files already replaced in the game stay as they are."; refreshPage() }
+                setOnClickListener {
+                    if (guestRunning()) { outView.text = "The game is running. Close it first, then remove ${f.name}."; return@setOnClickListener }
+                    Thread {
+                        val n = Overrides.remove(this@MainActivity, pkg, f.name)
+                        runOnUiThread { outView.text = "Removed ${f.name} from the list." + if (n > 0) " $n original file(s) are back in the game." else ""; refreshPage() }
+                    }.start()
+                }
             }
             r.addView(rm)
         }
-        box.addView(label("Replaced files are not backed up: turning the switch off stops further replacing, it doesn't bring the originals back.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        val kept = Overrides.savedCount(this, pkg)
+        box.addView(label("Originals are never deleted: a file is moved aside before it is replaced, and moved back when the switch is turned off or its replacement is removed from this list." + if (kept > 0) " $kept original(s) are set aside right now." else "", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
     // asks first (with the space it frees), then deletes in the background and goes back to the games list
