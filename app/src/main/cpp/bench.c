@@ -24,6 +24,7 @@
 #include "mwsr_spv.h"
 #include "egsr_spv.h"
 #include "egsr_cas_spv.h"
+#include "cubic_spv.h"
 #include "hdr_spv.h"
 
 #define BLOG(...) __android_log_print(ANDROID_LOG_INFO, "GuestHost", __VA_ARGS__)
@@ -207,7 +208,7 @@ static void bench_run(char *out, size_t on, void *vk, int iw, int ih, int ow, in
     memcpy(easu, ef, sizeof easu);
     float sh = exp2f(-0.2f); uint32_t shb; memcpy(&shb, &sh, 4);
     float v[16] = { 1.0f / iw, 1.0f / ih, (float)iw, (float)ih };
-    Pass P[12]; int np_ = 0; memset(P, 0, sizeof P);
+    Pass P[16]; int np_ = 0; memset(P, 0, sizeof P);
 #define ADD(nm, vsarr, fsarr, psz, s) do { P[np_].name = nm; P[np_].vs = vsarr; P[np_].vsz = sizeof vsarr; P[np_].fs = fsarr; P[np_].fsz = sizeof fsarr; P[np_].pushsz = psz; P[np_].src = s; np_++; } while (0)
     ADD("Bilinear (no upscaler)", sgsr_vs_spv, scale_fs_spv, 0, 0);                   /* 0 */
     ADD("SGSR", sgsr_vs_spv, sgsr_fs_spv, 16, 0); memcpy(P[np_ - 1].push, v, 16);     /* 1 */
@@ -226,10 +227,13 @@ static void bench_run(char *out, size_t on, void *vk, int iw, int ih, int ow, in
     ADD("EGSR-CAS", sgsr_vs_spv, egsr_cas_fs_spv, 64, 0); memcpy(P[np_ - 1].push, ec, 64);
     float en[16]; memcpy(en, eg, 64); en[10] = 0.0f;
     ADD("EGSR, sharpening off", sgsr_vs_spv, egsr_fs_spv, 64, 0); memcpy(P[np_ - 1].push, en, 64);
+    ADD("Smooth Bilinear (1 fetch)", sgsr_vs_spv, smoothbil_fs_spv, 16, 0); memcpy(P[np_ - 1].push, v, 16);
+    ADD("Bicubic (5 fetches)", sgsr_vs_spv, bicubic_fs_spv, 16, 0); memcpy(P[np_ - 1].push, v, 16);
+    ADD("Bicubic Sharp (5 fetches)", sgsr_vs_spv, bicubic_sharp_fs_spv, 16, 0); memcpy(P[np_ - 1].push, v, 16);
     float hd[4] = { 200.0f, 600.0f, 0.5f, 0.0f };
     ADD("HDR10 pass (extra, any upscaler)", sgsr_vs_spv, hdr_fs_spv, 16, 1); memcpy(P[np_ - 1].push, hd, 16);   /* 8 */
 
-    VkShaderModule vsm[12], fsm[12]; VkPipeline pipe[12];
+    VkShaderModule vsm[16], fsm[16]; VkPipeline pipe[16];
     for (int i = 0; i < np_; i++) {
         VkShaderModuleCreateInfo m = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = P[i].vsz, .pCode = P[i].vs };
         CK(CreateShaderModule(dev, &m, NULL, &vsm[i])); m.codeSize = P[i].fsz; m.pCode = P[i].fs; CK(CreateShaderModule(dev, &m, NULL, &fsm[i]));
@@ -256,7 +260,7 @@ static void bench_run(char *out, size_t on, void *vk, int iw, int ih, int ow, in
 
     /* time one pass over many repeats (c, written by every repeat, is the target; pass 4 and 8 read the screen-sized picture) */
     const int N = 12;
-    double res[12];
+    double res[16];
     char head[160];
     snprintf(head, sizeof head, "%s\ngame size %dx%d, screen size %dx%d (x%.2f)\n", props.deviceName, iw, ih, ow, oh, sc);
     double clk0 = now_ms();
@@ -312,7 +316,7 @@ done:
 JNIEXPORT jstring JNICALL
 Java_com_freecrane_adrenotest_Native_bench(JNIEnv *env, jobject thiz, jstring jtmp, jstring jhook, jstring jdir, jstring jname, jboolean custom,
                                            jint iw, jint ih, jint ow, jint oh) {
-    char out[2048];
+    char out[3072];
     const char *tmp  = (*env)->GetStringUTFChars(env, jtmp, NULL);
     const char *hook = (*env)->GetStringUTFChars(env, jhook, NULL);
     const char *dir  = (*env)->GetStringUTFChars(env, jdir, NULL);

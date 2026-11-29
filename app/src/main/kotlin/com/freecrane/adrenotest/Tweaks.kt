@@ -147,7 +147,8 @@ object Tweaks {
 
     // Upscaler: the game renders smaller than the screen (the Resolution set here, or the game's own resolution option)
     // and the picture is upscaled to the screen: 0 = off, 1 = Snapdragon Game Super Resolution 1, 2 = AMD FSR 1 (EASU + RCAS), 3 = SGSR Quality (SGSR 1 edge-direction variant).
-    val upscalers = listOf("Off", "SGSR 1 (Snapdragon Game Super Resolution)", "FSR 1 (AMD FidelityFX, EASU + RCAS)", "SGSR Quality (SGSR 1 with edge direction)", "MWSR (MoonlightWeb Super Resolution)", "EGSR (Epinephro Game Super Resolution)", "EGSR-CAS (EGSR with AMD CAS sharpening)")
+    val upscalers = listOf("Off", "SGSR 1 (Snapdragon Game Super Resolution)", "FSR 1 (AMD FidelityFX, EASU + RCAS)", "SGSR Quality (SGSR 1 with edge direction)", "MWSR (MoonlightWeb Super Resolution)", "EGSR (Epinephro Game Super Resolution)", "EGSR-CAS (EGSR with AMD CAS sharpening)",
+        "Smooth Bilinear (1 fetch, costs the same as bilinear)", "Bicubic (5 fetches, Catmull-Rom, clean and cheap)", "Bicubic Sharp (5 fetches, crisper)")
     fun upscaler(ctx: Context): Int {
         val p = Prefs.get(ctx)
         var v = p.getInt("upscaler", if (p.getBoolean("sgsr", false)) 1 else 0)
@@ -291,7 +292,7 @@ object Tweaks {
                 Os.setenv("LAS_KGSL_TRACE_DIR", d.path, true)
             }
             val up = upscaler(ctx)
-            Os.setenv("LAS_SGSR", if (up == 1) "1" else if (up == 3) "2" else if (up == 4) "4" else if (up == 5) "5" else if (up == 6) "7" else "0", true)
+            Os.setenv("LAS_SGSR", if (up == 1) "1" else if (up == 3) "2" else if (up == 4) "4" else if (up == 5) "5" else if (up == 6) "7" else if (up == 7) "8" else if (up == 8) "9" else if (up == 9) "10" else "0", true)
             Os.setenv("LAS_FSR", if (up == 2) "1" else "0", true)
             Os.setenv("LAS_KEEP", if (stretch(ctx)) "0" else "1", true)
             Os.setenv("LAS_EGSR", ep2Env(ctx), true)

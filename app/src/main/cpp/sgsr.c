@@ -23,6 +23,7 @@
 #include "sgsr_spv.h"
 #include "sgsrq_spv.h"
 #include "mwsr_spv.h"
+#include "cubic_spv.h"
 #include "egsr_spv.h"
 #include "egsr_cas_spv.h"
 #include "hdr_spv.h"
@@ -329,11 +330,18 @@ static VkFormat hdr_pick_format(VkPhysicalDevice phys, VkSurfaceKHR surf) {
     return pick;
 }
 
+/* LAS_SGSR: 1 SGSR, 2 SGSR Quality, 4 MWSR, 5 EGSR, 7 EGSR-CAS, 8 Smooth Bilinear (1 fetch), 9 Bicubic (5 fetches), 10 Bicubic Sharp (5 fetches); 0 / unset = none */
+static int up_kind(void) {
+    static int k = -1;
+    if (k < 0) { const char *e = getenv("LAS_SGSR"); k = e ? atoi(e) : 0; if (k < 0 || k > 10) k = 0; }
+    return k;
+}
+
 static int sgsr_core_enabled(void) {
     static int s = -1;
     if (s < 0) {
-        const char *e = getenv("LAS_SGSR"), *f = getenv("LAS_FSR"), *k = getenv("LAS_KEEP"), *w = getenv("LAS_RES_W");
-        s = ((e && *e >= '1' && *e <= '7') ||   /* every upscaler (SGSR, SGSR Quality, MWSR, EGSR), at native resolution too */
+        const char *f = getenv("LAS_FSR"), *k = getenv("LAS_KEEP"), *w = getenv("LAS_RES_W");
+        s = ((up_kind() >= 1) ||   /* every upscaler (SGSR, SGSR Quality, MWSR, EGSR, the cheap ones), at native resolution too */
               (f && *f == '1') || (k && *k == '1' && w && atoi(w) > 0)) ? 1 : 0;
     }
     return s;
@@ -345,9 +353,9 @@ int vkshim_sgsr_enabled(void) {
 
 /* 1 = SGSR, 2 = FSR 1, 3 = plain scaling (only used to keep the picture's ratio when no upscaler is chosen) */
 static int sgsr_mode(void) {
-    const char *f = getenv("LAS_FSR"), *e = getenv("LAS_SGSR");
+    const char *f = getenv("LAS_FSR");
     if (f && *f == '1') return 2;
-    if (e && (*e >= '1' && *e <= '6')) return 1;                /* LAS_SGSR=2 is the same pass with the edge-direction shader (SGSR Quality) */
+    if (up_kind() >= 1 && up_kind() != 7) return 1;             /* LAS_SGSR=2 is the same pass with the edge-direction shader (SGSR Quality) */
     return 3;
 }
 
@@ -790,9 +798,15 @@ static int build(Sg *c, VkImageUsageFlags gameUsage) {
     } else {
         smi.codeSize = sizeof sgsr_vs_spv; smi.pCode = sgsr_vs_spv;
         ST("create vertex shader", F.CreateShaderModule(d, &smi, NULL, &c->vs));
-        { const char *sq = getenv("LAS_SGSR"); int q = sq && *sq == '2'; c->mw = sq && *sq == '4'; c->e2 = sq && (*sq == '5' || *sq == '7'); c->ec = sq && *sq == '7';        /* SGSR Quality: the edge-direction shader, same inputs */
-          smi.codeSize = c->ec ? sizeof egsr_cas_fs_spv : c->e2 ? sizeof egsr_fs_spv : c->mw ? sizeof mwsr_fs_spv : q ? sizeof sgsrq_fs_spv : sizeof sgsr_fs_spv; smi.pCode = c->ec ? egsr_cas_fs_spv : c->e2 ? egsr_fs_spv : c->mw ? mwsr_fs_spv : q ? sgsrq_fs_spv : sgsr_fs_spv;
-          LOGI("sgsr: SGSR 1 %s shader", q ? "Quality (edge direction)" : "standard"); }
+        { const int uk = up_kind(); int q = uk == 2; c->mw = uk == 4; c->e2 = uk == 5 || uk == 7; c->ec = uk == 7;        /* SGSR Quality: the edge-direction shader, same inputs */
+          if (uk >= 8) {      /* the cheap upscalers: one (Smooth Bilinear) or five (Bicubic) bilinear fetches, 16 bytes of constants like SGSR */
+              smi.codeSize = uk == 8 ? sizeof smoothbil_fs_spv : uk == 9 ? sizeof bicubic_fs_spv : sizeof bicubic_sharp_fs_spv;
+              smi.pCode = uk == 8 ? smoothbil_fs_spv : uk == 9 ? bicubic_fs_spv : bicubic_sharp_fs_spv;
+              LOGI("sgsr: %s", uk == 8 ? "Smooth Bilinear (1 fetch)" : uk == 9 ? "Bicubic, Catmull-Rom (5 fetches)" : "Bicubic Sharp (5 fetches)");
+          } else {
+              smi.codeSize = c->ec ? sizeof egsr_cas_fs_spv : c->e2 ? sizeof egsr_fs_spv : c->mw ? sizeof mwsr_fs_spv : q ? sizeof sgsrq_fs_spv : sizeof sgsr_fs_spv; smi.pCode = c->ec ? egsr_cas_fs_spv : c->e2 ? egsr_fs_spv : c->mw ? mwsr_fs_spv : q ? sgsrq_fs_spv : sgsr_fs_spv;
+              LOGI("sgsr: SGSR 1 %s shader", q ? "Quality (edge direction)" : "standard");
+          } }
         ST("create fragment shader", F.CreateShaderModule(d, &smi, NULL, &c->fs));
         ST("create pipeline", mk_pipe(c, c->vs, c->fs, c->rp, c->rect, &c->pipe));
     }
@@ -971,7 +985,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     }
     if (!why && caps.currentExtent.width == 0xFFFFFFFFu) why = "surface size unknown";
     /* EGSR-CAS also runs at the screen's own size (nothing to enlarge: its edge boost and CAS just sharpen), so no resolution override is needed */
-    const char *ue = getenv("LAS_SGSR"); const int sharpenNative = ue && *ue == '7';
+    const int sharpenNative = up_kind() == 7;
     if (!why && !wantLg && !wantEpi && !wantHdr && !sharpenNative && caps.currentExtent.width == ci.imageExtent.width && caps.currentExtent.height == ci.imageExtent.height)
         why = "the game's swapchain is as big as the screen";
     if (!why && !wantLg && !wantEpi && !wantHdr && wantMode == 3 && (uint64_t)ci.imageExtent.width * caps.currentExtent.height == (uint64_t)ci.imageExtent.height * caps.currentExtent.width)
@@ -992,7 +1006,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     { const char *fe = getenv("LAS_FXAA"); c->fx = (fe && *fe == '1'); }
     { const char *ff = getenv("LAS_FSR"), *rs = getenv("LAS_RCAS");
       c->mode = wantMode; (void)ff;
-      { const char *u = getenv("LAS_SGSR"); c->rcas = (rs && *rs) ? (float)atof(rs) : (u && *u == '6') ? 0.1f : 0.2f; }
+      c->rcas = (rs && *rs) ? (float)atof(rs) : up_kind() == 6 ? 0.1f : 0.2f;
       if (c->rcas < 0.0f) c->rcas = 0.0f;
       if (c->rcas > 2.0f) c->rcas = 2.0f;
       c->norcas = c->mode == 2 && c->rcas >= 1.999f; }      /* sharpness 0 % = no RCAS pass: EASU draws straight into the final image */

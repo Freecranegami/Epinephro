@@ -6,3 +6,9 @@ cas.frag follows AMD FidelityFX CAS (MIT licence, Copyright (c) 2019 Advanced Mi
 sgsr_quality.frag (SGSR Quality, shares sgsr.vert):
   glslangValidator -V --target-env vulkan1.0 sgsr_quality.frag -o sgsrq.frag.spv
   python3 make_spv.py --arrays ../sgsrq_spv.h sgsrq_fs_spv=sgsrq.frag.spv
+
+smoothbil.frag and cubic.frag (the cheap upscalers; share sgsr.vert, 16 bytes of constants like SGSR):
+  glslangValidator -V --target-env vulkan1.0 smoothbil.frag -o smoothbil.spv
+  glslangValidator -V --target-env vulkan1.0 -DTENSION=-0.5 cubic.frag -o bicubic.spv
+  glslangValidator -V --target-env vulkan1.0 -DTENSION=-0.75 cubic.frag -o bicubic_sharp.spv
+  python3 make_spv.py --arrays ../cubic_spv.h smoothbil_fs_spv=smoothbil.spv bicubic_fs_spv=bicubic.spv bicubic_sharp_fs_spv=bicubic_sharp.spv
