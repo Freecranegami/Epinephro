@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private val lsfgRequest = 1003
     private val iconRequest = 1004
     private val lutRequest = 1005
+    private val overrideRequest = 1006
     private var iconPkg: String? = null
 
     private var surface: Surface? = null
@@ -179,6 +180,26 @@ class MainActivity : Activity() {
                 val ok = GameMeta.setIconFrom(this, pkg, u)
                 outView.text = if (ok) "Icon changed." else "Couldn't read that picture."
                 refreshPage()
+            }
+            return
+        }
+        if (requestCode == overrideRequest) {
+            val pkg = iconPkg
+            val uris = ArrayList<Uri>()
+            if (resultCode == RESULT_OK && data != null) {
+                val clip = data.clipData
+                if (clip != null) {
+                    for (k in 0 until clip.itemCount) uris.add(clip.getItemAt(k).uri)
+                } else {
+                    data.data?.let { uris.add(it) }
+                }
+            }
+            if (pkg != null && uris.isNotEmpty()) {
+                outView.text = "Importing ${uris.size} file(s)..."
+                Thread {
+                    val msg = Overrides.import(this, pkg, uris)
+                    runOnUiThread { outView.text = msg; refreshPage() }
+                }.start()
             }
             return
         }
@@ -1296,6 +1317,7 @@ class MainActivity : Activity() {
         action(box, "Name", GameMeta.name(this, pkg)) { renameGame(pkg) }
         action(box, "Icon", if (GameMeta.hasCustomIcon(this, pkg)) "Custom picture" else "The game's own") { chooseIcon(pkg) }
         action(box, "Files", "Browse this game's data and OBB") { startActivity(Intent(this, FileManagerActivity::class.java).putExtra("pkg", pkg)) }
+        action(box, "Override files", if (Overrides.enabled(this, pkg)) "On, ${Overrides.list(this, pkg).size} file(s)" else "Off. Replace files in this game's folder with your own") { showPage("override:$pkg") }
         action(box, "Add shortcut to the home screen", "Starts this game directly") { pinShortcut(pkg) }
         action(box, "Play with the old basic launcher", "Only if the normal start doesn't work") { startLegacyNative(pkg) }
         header(box, "This game's settings")
@@ -1316,6 +1338,43 @@ class MainActivity : Activity() {
         }
         header(box, "Remove")
         action(box, "Remove game", "Deletes the game and all its data from the app: files, OBB, saves, settings and shader cache", danger = true) { removeGame(pkg) }
+    }
+
+    // The override page: the switch with the Import button beside it, then the imported files.
+    private fun overridePage(box: LinearLayout, pkg: String) {
+        header(box, "Override files")
+        val c = card(box, null)
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        sw.isChecked = Overrides.enabled(this, pkg)
+        sw.setOnCheckedChangeListener { _, on ->
+            holdRefresh(); Overrides.setEnabled(this, pkg, on)
+            outView.text = if (on) "Override files ON. Each time the game starts, files in its folder with the same name as an imported file are replaced first." else "Override files OFF. The game's files are left as they are."
+        }
+        c.addView(texts("Override files", "Replace same-named files in the game's folder before it starts"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val imp = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Import"; isAllCaps = false
+            setOnClickListener {
+                iconPkg = pkg
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"; putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }, overrideRequest)
+            }
+        }
+        c.addView(imp, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
+        c.addView(sw)
+        val files = Overrides.list(this, pkg)
+        header(box, "Imported files")
+        if (files.isEmpty()) box.addView(label("Nothing imported yet. Tap Import and pick one or more files. A file replaces the file with the same name wherever it is in the game's folders (the game's files, OBB and data). Names that aren't found are noted in the Guest log.", 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+        for (f in files) {
+            val r = card(box, null)
+            r.addView(texts(f.name, Caches.fmt(f.length())), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val rm = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "Remove"; isAllCaps = false
+                setOnClickListener { Overrides.remove(this@MainActivity, pkg, f.name); outView.text = "Removed ${f.name} from the list. Files already replaced in the game stay as they are."; refreshPage() }
+            }
+            r.addView(rm)
+        }
+        box.addView(label("Replaced files are not backed up: turning the switch off stops further replacing, it doesn't bring the originals back.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
     // asks first (with the space it frees), then deletes in the background and goes back to the games list
@@ -1391,6 +1450,7 @@ class MainActivity : Activity() {
         p == "tools" -> "Tools"
         p == "diag" -> "Diagnostics"
         p.startsWith("game:") -> GameMeta.name(this, p.removePrefix("game:")) + " settings"
+        p.startsWith("override:") -> GameMeta.name(this, p.removePrefix("override:")) + " files"
         else -> "Epinephro"
     }
 
@@ -1440,6 +1500,7 @@ class MainActivity : Activity() {
             page == "tools" -> toolsPage(box)
             page == "diag" -> diagPage(box)
             page.startsWith("game:") -> gameSettingsPage(box, page.removePrefix("game:"))
+            page.startsWith("override:") -> overridePage(box, page.removePrefix("override:"))
         }
         val sc = ScrollView(this).apply { addView(box); isFillViewport = false }
         pageScroll = sc
@@ -1581,6 +1642,7 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (drawerOpen) { closeDrawer(); return }
+        if (page.startsWith("override:")) { showPage("game:" + page.removePrefix("override:")); return }
         if (page != "games") { showPage("games"); return }
         super.onBackPressed()
     }

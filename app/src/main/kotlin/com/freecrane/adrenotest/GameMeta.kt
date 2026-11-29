@@ -114,7 +114,7 @@ object GameMeta {
 
     // everything the app keeps for one game, except its settings file (a few KB)
     private fun places(ctx: Context, pkg: String): List<File> =
-        listOf(File(ctx.filesDir, "guests/$pkg"), File(ctx.filesDir, "guestdata/$pkg"), File(ctx.filesDir, "pcache/$pkg"))
+        listOf(File(ctx.filesDir, "guests/$pkg"), File(ctx.filesDir, "guestdata/$pkg"), File(ctx.filesDir, "pcache/$pkg"), Overrides.dir(ctx, pkg))
 
     private fun sizeOf(f: File): Long {
         if (java.nio.file.Files.isSymbolicLink(f.toPath())) return 0L

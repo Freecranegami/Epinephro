@@ -72,6 +72,7 @@ class GuestActivity : Activity() {
         val libDir = File(root, "lib")
         val obbDir = File(root, "obb").apply { mkdirs() }
         if (!apk.exists()) throw IllegalStateException("game not imported: $pkg")
+        Overrides.apply(app, pkg)
 
         // 1. Shim next to the game's libraries, then open the custom driver.
         Log.i(logTag, "launch step 1")

@@ -104,6 +104,7 @@ Games sometimes check what hardware they run on. The app can report a different 
 
 - **Per-game settings:** every setting can be set for one game only.
 - **File manager:** browse the app's game folders and the game data.
+- **Override files (per game):** in a game's settings, *Override files* has a switch (off by default) with an Import button beside it (system file picker, several files at once) and the list of imported files below. With the switch on, every start first looks through the game's folders (its files, OBB and data) for files with the same name as an imported one and replaces them, before the game loads anything. Files that are already identical are skipped, names that aren't found are noted in the Guest log (`overrides:` lines). Replaced files are not backed up.
 - **Focus guard:** keeps a game running when the notification shade opens.
 - **Light mode:** turns off diagnostics (file and asset logging, driver call watching) for the best performance.
 - **Guest log:** a one-tap log of the game's run, which makes debugging possible.
