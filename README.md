@@ -62,6 +62,19 @@ Imported games are not installed as separate apps. The importer unpacks the game
 
 Games that use OpenGL ES never touch Vulkan, so none of the above would apply. With the per-game **OpenGL ES via ANGLE** switch on, the game's GL/EGL libraries are renamed to a bundled copy of [ANGLE](https://chromium.googlesource.com/angle/angle), which translates OpenGL ES to Vulkan and is itself pointed at our Vulkan layer. The game then runs on the custom driver, and upscalers and shaders can work on it. The first start after switching rewrites the game's libraries from its stored APKs. Prebuilt ANGLE binaries come from [abnormalmaps/build-angle](https://github.com/abnormalmaps/build-angle).
 
+### Engines and what to expect
+
+On import the app names the engine from the game's libraries (the Game page shows it, the import report has an `Engine:` line) and picks how to start the game. Everything below the first row has **not been tested on a phone yet**; the paths exist, the results are unknown.
+
+| Engine | How it starts | Draws with | Notes |
+|---|---|---|---|
+| Native engines with a `NativeActivity` (own engines such as RDR, Unreal, Defold) | the game's own activity | Vulkan or OpenGL ES | the path used for RDR |
+| Unity (classic Activity entry) | the Unity player, created by the app | Vulkan or OpenGL ES | |
+| Unity 6 / 2023 with the GameActivity entry | the game's own activity (not the Unity player path) | Vulkan or OpenGL ES | detected by the activity's `lib_name` setting |
+| Cocos2d-x, Cocos Creator, libGDX, SDL, GameMaker, Solar2D, Godot, Mono/MonoGame, others with a plain Java activity | the manifest's launcher activity, run as it is | mostly OpenGL ES (Godot and some SDL games: Vulkan) | before this, such games ended at "no supported launcher" |
+
+OpenGL ES games draw through the system's own driver unless **OpenGL ES via ANGLE** is on, which is what the upscalers and EpiShaders need. Games that only ship 32-bit libraries are refused with a message, because the app runs games as 64-bit. Games that need Play licence or integrity checks are not supported and the app does not work around them.
+
 ### Resolution and upscalers
 
 The game is told its screen is smaller than it really is (the **Resolution** setting). It renders into private images at that size. When the game presents a frame, the layer creates a real swapchain at the screen's full size and runs a small shader pass that scales the game's image up into it.

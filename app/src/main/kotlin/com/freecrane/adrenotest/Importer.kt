@@ -199,7 +199,7 @@ object Importer {
     // A game can use NativeActivity directly, or through its own subclass. A subclass
     // shows up as an activity with a "lib_name" setting, or as NativeActivity being
     // named in the game's code.
-    private fun detectNative(pi: PackageInfo, dexApks: List<File>): NativeInfo {
+    private fun detectNative(pi: PackageInfo, dexApks: List<File>, hasLibs: Boolean = false): NativeInfo {
         var isNative = false
         var activity: String? = null
         var lib: String? = null
@@ -226,10 +226,12 @@ object Importer {
         }
         // A game with its own activity class (a NativeActivity subclass or a plain Activity that loads its
         // libraries itself, like GTA San Andreas) has no lib_name: run its launcher activity as it is.
-        if (isNative && activity == null && lib == null) {
+        // Games built on an engine with a plain Java activity (Cocos2d-x, libGDX, Godot, SDL, GameMaker, Solar2D, ...) have no NativeActivity
+        // at all: when the game ships native libraries, its launcher activity is run as it is, the same way.
+        if ((isNative || hasLibs) && activity == null && lib == null) {
             val base = dexApks.firstOrNull { it.name == "base.apk" } ?: dexApks.firstOrNull { it.parentFile?.let { p -> File(p, "base.apk").exists() } == true }?.let { File(it.parentFile, "base.apk") }
             val la = if (base != null && base.exists()) launcherActivity(base) else null
-            if (la != null) activity = la
+            if (la != null) { activity = la; isNative = true }
         }
         return NativeInfo(isNative, lib, func, activity)
     }
@@ -272,6 +274,19 @@ object Importer {
             "activity=" + (info.activity ?: "") + "\n")
     }
 
+    // Unity builds can enter through a plain Activity (the Unity player is created by us) or, from Unity 2023 on, through a GameActivity
+    // (a NativeActivity-style activity with a "lib_name" setting): that kind has to run as the game's own activity.
+    private fun chooseAdapter(libDir: File, info: NativeInfo): String {
+        val unity = File(libDir, "libunity.so").exists()
+        val gameActivity = info.lib != null && info.lib != "unity"      // "unity" is the old NativeActivity entry, which Unity builds still declare
+        return if (unity && !gameActivity) "unity" else if (info.isNative) "native" else "unknown"
+    }
+
+    private fun vulkanFlag(dir: File): Boolean? {
+        val api = Engines.read(dir)?.api ?: return null
+        return if (api.startsWith("Vulkan")) true else if (api == "OpenGL ES") false else null
+    }
+
     // Re-checks an already imported game (no re-import needed). Returns the launcher kind.
     fun reanalyze(ctx: Context, pkg: String): String {
         val dir = File(ctx.filesDir, "guests/$pkg")
@@ -279,11 +294,13 @@ object Importer {
         val pi = ctx.packageManager.getPackageArchiveInfo(
             basePath, PackageManager.GET_ACTIVITIES or PackageManager.GET_META_DATA)
             ?: return "unknown"
-        val info = detectNative(pi, Util.guestDexPath(dir).split(":").map { File(it) })
-        val adapter = if (File(File(dir, "lib"), "libunity.so").exists()) "unity"
-                      else if (info.isNative) "native" else "unknown"
+        val libDir = File(dir, "lib")
+        val hasLibs = libDir.list { _, n -> n.endsWith(".so") }?.isNotEmpty() == true
+        val info = detectNative(pi, Util.guestDexPath(dir).split(":").map { File(it) }, hasLibs)
+        val adapter = chooseAdapter(libDir, info)
         File(dir, "adapter.txt").writeText(adapter)
         writeNativeInfo(dir, info)
+        Engines.write(dir, Engines.detect(libDir, vulkanFlag(dir)))
         return adapter
     }
 
@@ -423,12 +440,14 @@ object Importer {
         File(dir, "dexapks.txt").writeText(dexApks.joinToString("\n"))
         if (libCount > 0) Util.ensureShim(ctx, libDir)
 
-        val nInfo = detectNative(pi, dexApks.map { File(dir, it) })
+        val nInfo = detectNative(pi, dexApks.map { File(dir, it) }, libCount > 0)
         val nativeActivity = nInfo.isNative
-        val adapter = if (File(libDir, "libunity.so").exists()) "unity"
-                      else if (nativeActivity) "native" else "unknown"
+        val adapter = chooseAdapter(libDir, nInfo)
         File(dir, "adapter.txt").writeText(adapter)
         writeNativeInfo(dir, nInfo)
+        File(dir, "abis.txt").writeText(abis.joinToString(","))
+        val engine = Engines.detect(libDir, if (libCount > 0) vulkanLibs.isNotEmpty() else null)
+        Engines.write(dir, engine)
 
         val unpackErr = try { GuestAssetPacks.unpackAtImport(dir, progress) } catch (t: Throwable) { "Unpacking the game's data failed: $t" }
 
@@ -445,7 +464,7 @@ object Importer {
         }
         sb.append("Activities: ${pi.activities?.size ?: 0}")
         if (nativeActivity) {
-            sb.append(" (NativeActivity" +
+            sb.append(" (launcher" +
                 (if (nInfo.activity != null) ": " + nInfo.activity else "") +
                 (if (nInfo.lib != null) ", library " + nInfo.lib else "") + ")")
         }
@@ -468,6 +487,7 @@ object Importer {
                 sb.append("Those references now point to the custom-driver shim.\n")
             }
         }
+        sb.append("Engine: ${engine.name}, ${engine.api}\n")
         sb.append("Launcher: $adapter\n")
         if (unpackErr != null) sb.append("WARNING: the game's data is not fully unpacked. $unpackErr Free some space; the first launch will try again.\n")
         val report = sb.toString()

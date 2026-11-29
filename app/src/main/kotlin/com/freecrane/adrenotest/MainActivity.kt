@@ -286,7 +286,12 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             "unity"
         }
-        if (adapter == "unknown") {
+        if (Engines.is32BitOnly(dir)) {
+            outView.text = "This game only has 32-bit libraries (${File(dir, "abis.txt").readText().trim()}), and this app runs games as 64-bit, so it can't start. Look for a build of the game that includes arm64-v8a."
+            return
+        }
+        // games imported before engine detection existed: look again once (never for a native game that already runs)
+        if (adapter == "unknown" || (adapter == "unity" && !File(dir, "engine.txt").exists())) {
             outView.text = "Looking at the game's files to find its launcher..."
             busy = true
             Thread {
@@ -298,8 +303,8 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     busy = false
                     if (found == "unknown") {
-                        outView.text = "This game has no supported launcher yet " +
-                            "(no Unity, and no NativeActivity found in its settings or code)."
+                        outView.text = "I couldn't find how to start this game: no Unity player, no NativeActivity, and no launcher activity with native libraries. " +
+                            "Send the Guest log's import report so it can be added."
                     } else {
                         outView.text = "Found its launcher: $found"
                         chooseMode(pkg)
@@ -1314,6 +1319,7 @@ class MainActivity : Activity() {
         head.addView(play)
 
         header(box, "Game")
+        Engines.read(File(filesDir, "guests/$pkg"))?.let { box.addView(label(Engines.hint(it), 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) }) }
         action(box, "Name", GameMeta.name(this, pkg)) { renameGame(pkg) }
         action(box, "Icon", if (GameMeta.hasCustomIcon(this, pkg)) "Custom picture" else "The game's own") { chooseIcon(pkg) }
         action(box, "Files", "Browse this game's data and OBB") { startActivity(Intent(this, FileManagerActivity::class.java).putExtra("pkg", pkg)) }
