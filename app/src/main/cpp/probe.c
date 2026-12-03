@@ -1313,8 +1313,9 @@ static void *h_eglGetProcAddress(const char *n) {
 }
 
 static void *h_dlsym(void *h, const char *n);
+static unsigned w_eglTerminate(void *d);
 static const struct { const char *name; void *fn; } fh_tab[] = {
-    {"dlsym", h_dlsym},
+    {"dlsym", h_dlsym}, {"eglTerminate", w_eglTerminate},
     {"__system_property_get", h_spg}, {"glGetString", h_glGetString}, {"eglGetProcAddress", h_eglGetProcAddress},
     {"mkdir", h_mkdir}, {"unlink", h_unlink}, {"rmdir", h_rmdir}, {"remove", h_remove}, {"rename", h_rename},
     {"AAssetManager_open", h_aam_open},
@@ -1462,7 +1463,17 @@ static unsigned w_eglSwapBuffers(void *d, void *sf) {
     unsigned r = f ? f(d, sf) : 0; int e = r ? 0 : ang_err();
     ANG_LOGN(a, 5, "angle: eglSwapBuffers -> %u err 0x%x", r, e); return r;
 }
+/* Android's own EGL counts eglInitialize/eglTerminate pairs per display, so an SDK that sets up a throw-away context to read the GPU
+ * name (ads and analytics libraries do this from Java) and terminates the display afterwards leaves the game's display alone. ANGLE
+ * does not count: that terminate shut the game's display down (Unity: "EGL_NOT_INITIALIZED", "device lost", then a crash inside
+ * ANGLE). While ANGLE is on every eglTerminate of the game's process is answered with success and the display stays up. */
+static unsigned w_eglTerminate(void *d) {
+    static volatile int n = 0;
+    if (n < 6) { n++; GLOG("angle: eglTerminate(%p) ignored, the display stays up", d); }
+    return 1;
+}
 static void *ang_wrapper(const char *n) {
+    if (!strcmp(n, "eglTerminate")) return (void *)w_eglTerminate;
     if (!strcmp(n, "eglInitialize")) return (void *)w_eglInitialize;
     if (!strcmp(n, "eglChooseConfig")) return (void *)w_eglChooseConfig;
     if (!strcmp(n, "eglCreateContext")) return (void *)w_eglCreateContext;
@@ -1536,6 +1547,7 @@ static int fh_patch_cb(struct dl_phdr_info *info, size_t sz, void *data) {
             }
             for (int k = 0; tab[k].name; k++) {
                 if (strcmp(nm, tab[k].name)) continue;
+                if (!is_drv && !strcmp(nm, "eglTerminate")) { const char *la = getenv("LAS_ANGLE"); if (!(la && la[0] == '1')) continue; }
                 void **slot = (void **)(base + r[i].r_offset);
                 uintptr_t pg = (uintptr_t)slot & ~(uintptr_t)4095;
                 if (*slot == tab[k].fn) continue;
