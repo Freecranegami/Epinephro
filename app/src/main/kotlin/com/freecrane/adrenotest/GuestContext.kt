@@ -15,7 +15,13 @@ import java.io.File
 // class loader, APK path and OBB folder, on top of this app's real context.
 class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWrapper(base) {
 
-    override fun getPackageName(): String = g.pkg
+    // PendingIntent.get*() hands the context's package name to the system as "the sender", and the system only accepts the
+    // caller's real one (ours): a game's notification buttons otherwise die with "not allowed to send as package".
+    override fun getPackageName(): String {
+        val st = Throwable().stackTrace
+        for (i in 0 until minOf(st.size, 5)) if (st[i].className == "android.app.PendingIntent") return HostApp.instance.packageName
+        return g.pkg
+    }
     override fun getApplicationInfo(): ApplicationInfo = g.ai
     override fun getResources(): Resources = g.res
     override fun getAssets(): AssetManager = g.res.assets
