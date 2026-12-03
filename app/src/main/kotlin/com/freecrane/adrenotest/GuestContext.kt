@@ -32,6 +32,16 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
     override fun getObbDirs(): Array<File> = arrayOf(g.obbDir)
     override fun getApplicationContext(): Context = g.app ?: super.getApplicationContext()
 
+    // A game limits its own broadcasts with setPackage(getPackageName()); the receivers live in this app's process under
+    // our real package, so a broadcast addressed to the game's name would reach nobody (Luanti's "unpacking done" never arrived).
+    private fun mine(i: android.content.Intent): android.content.Intent {
+        if (i.`package` == g.pkg) i.setPackage(HostApp.instance.packageName)
+        return i
+    }
+    override fun sendBroadcast(intent: android.content.Intent) = super.sendBroadcast(mine(intent))
+    override fun sendBroadcast(intent: android.content.Intent, receiverPermission: String?) = super.sendBroadcast(mine(intent), receiverPermission)
+    override fun sendOrderedBroadcast(intent: android.content.Intent, receiverPermission: String?) = super.sendOrderedBroadcast(mine(intent), receiverPermission)
+
     // Questions about the game's own package are answered from its APK (see GuestPm).
     override fun getPackageManager(): PackageManager {
         val pm = super.getPackageManager()
