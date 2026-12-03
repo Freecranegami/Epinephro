@@ -91,7 +91,14 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
         if (activity.javaClass.classLoader is GuestLoader) { GuestInspect.dump(activity, false); GuestInspect.probePlay(activity); GuestInspect.reflectPlay(activity); GuestInspect.packReport(activity) }
     }
 
+    // The older launchers (GuestActivity, GuestNativeActivity) are our own classes, so they need the window tweaks as well.
+    private fun legacy(a: Activity) = a is GuestActivity || a is GuestNativeActivity
+
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (legacy(activity)) {
+            Tweaks.applyWindow(activity)
+            activity.window.decorView.postDelayed({ Tweaks.applyWindow(activity) }, 1500)
+        }
         if (activity.javaClass.classLoader is GuestLoader) {
             Log.i("GuestHost", "game activity created: " + activity.javaClass.name)
             Tweaks.applyWindow(activity)
@@ -109,10 +116,10 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
     override fun onActivityStarted(activity: Activity) = life("started", activity)
     override fun onActivityResumed(activity: Activity) {
         life("resumed", activity)
-        if (activity.javaClass.classLoader is GuestLoader) Tweaks.applyWindow(activity)
+        if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) Tweaks.applyWindow(activity)
         if (activity is GuestActivity || activity is GuestNativeActivity || activity.javaClass.classLoader is GuestLoader) PadOverlay.attach(activity)
         if (activity.javaClass.classLoader is GuestLoader) PerfOverlay.attach(activity)
-        if (activity.javaClass.classLoader !is GuestLoader || watched.contains(activity)) return
+        if ((activity.javaClass.classLoader !is GuestLoader && !legacy(activity)) || watched.contains(activity)) return
         watched.add(activity)
         try {
             activity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener { has ->
