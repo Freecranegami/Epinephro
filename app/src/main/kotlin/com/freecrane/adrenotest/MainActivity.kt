@@ -326,16 +326,27 @@ class MainActivity : Activity() {
             startReal(pkg, real)
             return
         }
-        val modes = arrayOf(
+        // Unity: the game's own launcher activity runs through the same set-up as any other game (its Application class, its
+        // startup providers such as Firebase, the package manager answers), which commercial Unity games depend on. The
+        // older launcher, where this app creates the Unity player itself, has none of that, so it stays as the fallback.
+        val real = if (Build.VERSION.SDK_INT >= 29) GuestRuntime.nativeActivity(dir) else null
+        val older = { vulkan: Boolean ->
+            val i = Intent(this, GuestActivity::class.java)
+            i.putExtra("pkg", pkg)
+            if (vulkan) i.putExtra("unity", "-force-vulkan")
+            startActivity(i)
+        }
+        val modes = if (real != null) arrayOf(
             "1. Vulkan (forced)",
-            "2. Auto graphics (Unity chooses)")
+            "2. Auto graphics (Unity chooses)",
+            "3. Older launcher, Vulkan (forced)",
+            "4. Older launcher, auto graphics")
+        else arrayOf("1. Vulkan (forced)", "2. Auto graphics (Unity chooses)")
         MaterialAlertDialogBuilder(this)
             .setTitle("Launch mode")
             .setItems(modes) { _, which ->
-                val i = Intent(this, GuestActivity::class.java)
-                i.putExtra("pkg", pkg)
-                if (which == 0) i.putExtra("unity", "-force-vulkan")
-                startActivity(i)
+                if (real != null && which < 2) startReal(pkg, real, if (which == 0) "-force-vulkan" else null)
+                else older(which % 2 == 0)
             }
             .show()
     }
@@ -348,13 +359,14 @@ class MainActivity : Activity() {
 
     // Starts the game's own activity class through the proxy. The game process is stopped
     // first so every launch begins clean (drivers and game libraries load once per process).
-    private fun startReal(pkg: String, activity: String) {
+    private fun startReal(pkg: String, activity: String, unityArgs: String? = null) {
         outView.text = "Starting $activity ..."
         Util.killGuestProcess(this)
         Handler(Looper.getMainLooper()).postDelayed({
             val i = Intent(this, GuestRuntime.proxyFor(this, File(filesDir, "guests/$pkg/base.apk"), activity))
             i.putExtra(GuestRuntime.EXTRA_PKG, pkg)
             i.putExtra(GuestRuntime.EXTRA_ACTIVITY, activity)
+            if (unityArgs != null) i.putExtra("unity", unityArgs)      // the Unity player reads its command line from this extra
             startActivity(i)
         }, 600)
     }
