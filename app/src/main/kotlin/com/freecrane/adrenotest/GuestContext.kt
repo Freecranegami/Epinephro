@@ -183,6 +183,17 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
             val base = setField(ContextWrapper::class.java, "mBase", a, GuestContext(a.baseContext, g))
             val res = setField(ContextThemeWrapper::class.java, "mResources", a, null)
             val theme = setField(ContextThemeWrapper::class.java, "mTheme", a, null)
+            // The system set the theme number from our own manifest (a number that means something else, or nothing, in the
+            // game's resources). Use the game's own: the activity's theme, else the application's, else the platform default.
+            var themeRes = 0
+            try {
+                val pi = HostApp.instance.packageManager.getPackageArchiveInfo(g.apk.path, android.content.pm.PackageManager.GET_ACTIVITIES)
+                val ai = pi?.activities?.firstOrNull { it.name == a.javaClass.name }
+                themeRes = ai?.theme?.takeIf { it != 0 } ?: pi?.applicationInfo?.theme ?: 0
+                if (themeRes == 0) themeRes = android.R.style.Theme_DeviceDefault
+            } catch (t: Throwable) { Log.w(TAG, "game theme lookup failed: $t") }
+            setField(ContextThemeWrapper::class.java, "mThemeResource", a, themeRes)
+            Log.i(TAG, "game theme for ${a.javaClass.simpleName}: 0x" + Integer.toHexString(themeRes))
             val infl = setField(ContextThemeWrapper::class.java, "mInflater", a, null)
             // Activity.getApplication() should hand back the game's Application, not ours.
             val gameApp = g.app
