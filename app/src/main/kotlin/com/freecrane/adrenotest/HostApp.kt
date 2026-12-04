@@ -142,7 +142,11 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
     }
     override fun onActivityStopped(activity: Activity) = life("STOPPED", activity)
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-    override fun onActivityDestroyed(activity: Activity) { PadOverlay.detach(activity); PerfOverlay.detach(activity); life("DESTROYED", activity) }
+    override fun onActivityDestroyed(activity: Activity) {
+        PadOverlay.detach(activity); PerfOverlay.detach(activity); life("DESTROYED", activity)
+        // the game was closed (not rotated or recreated): its music stops, or carries on as a plain player
+        if (activity.isFinishing && (activity.javaClass.classLoader is GuestLoader || legacy(activity))) Music.gameEnded(activity, GuestRuntime.current?.id)
+    }
 }
 
 // The phone's log buffer is small, so by the time the log is read after a long run the launch lines

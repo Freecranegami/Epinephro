@@ -100,6 +100,7 @@ object GuestRuntime {
         if (!apk.exists()) throw IllegalStateException("game not imported: $id")
 
         Prefs.scope = id                  // this game's own settings, with the defaults behind them
+        Music.gameStarted(app, id)
         Overrides.apply(app, id)          // "Override files": same-named files in the game's folders are replaced first
         Log.i(TAG, "settings: ${id} (${Prefs.gameOnly(app, id).all.size} of its own)")
         GpuSpoof.apply(app)

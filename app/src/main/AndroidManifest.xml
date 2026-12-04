@@ -106,6 +106,7 @@
         <service android:name=".GuestStubJob4" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".GuestStubJob5" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".GuestStubJob6" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".GuestStubJob7" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     <uses-library android:name="org.apache.http.legacy" android:required="false" />
         <!-- androidx start-up would run in the game process too; nothing here needs it -->

@@ -58,6 +58,7 @@ class GuestNativeActivity : NativeActivity() {
         val apk = File(root, "base.apk")
         val libDir = File(root, "lib")
         if (!apk.exists()) throw IllegalStateException("game not imported: $pkg")
+        Music.gameStarted(app, pkg)
         Overrides.apply(app, pkg)
 
         Log.i(logTag, "launch step 2 (native): custom driver")

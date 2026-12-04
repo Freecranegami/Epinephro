@@ -71,6 +71,7 @@ class MainActivity : Activity() {
     private val iconRequest = 1004
     private val lutRequest = 1005
     private val overrideRequest = 1006
+    private val musicRequest = 1007
     private var iconPkg: String? = null
 
     private var surface: Surface? = null
@@ -180,6 +181,21 @@ class MainActivity : Activity() {
                 val ok = GameMeta.setIconFrom(this, pkg, u)
                 outView.text = if (ok) "Icon changed." else "Couldn't read that picture."
                 refreshPage()
+            }
+            return
+        }
+        if (requestCode == musicRequest) {
+            val uris = ArrayList<Uri>()
+            if (resultCode == RESULT_OK && data != null) {
+                val clip = data.clipData
+                if (clip != null) { for (k in 0 until clip.itemCount) uris.add(clip.getItemAt(k).uri) } else data.data?.let { uris.add(it) }
+            }
+            if (uris.isNotEmpty()) {
+                outView.text = "Importing ${uris.size} track(s)..."
+                Thread {
+                    val msg = Music.import(this, uris)
+                    runOnUiThread { outView.text = msg; refreshPage() }
+                }.start()
             }
             return
         }
@@ -1334,6 +1350,7 @@ class MainActivity : Activity() {
         action(box, "Icon", if (GameMeta.hasCustomIcon(this, pkg)) "Custom picture" else "The game's own") { chooseIcon(pkg) }
         action(box, "Files", "Browse this game's data and OBB") { startActivity(Intent(this, FileManagerActivity::class.java).putExtra("pkg", pkg)) }
         action(box, "Override files", if (Overrides.enabled(this, pkg)) "On, ${Overrides.list(this, pkg).size} file(s)" else "Off. Replace files in this game's folder with your own") { showPage("override:$pkg") }
+        action(box, "Music", musicSummary(pkg)) { showPage("music:$pkg") }
         action(box, "Add shortcut to the home screen", "Starts this game directly") { pinShortcut(pkg) }
         action(box, "Play with the old basic launcher", "Only if the normal start doesn't work") { startLegacyNative(pkg) }
         header(box, "This game's settings")
@@ -1410,6 +1427,107 @@ class MainActivity : Activity() {
         box.addView(label("Originals are never deleted: a file is moved aside before it is replaced, and moved back when the switch is turned off or its replacement is removed from this list." + if (kept > 0) " $kept original(s) are set aside right now." else "", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
+    private fun musicSummary(pkg: String): String = when (Music.mode(this, pkg)) {
+        1 -> "Always plays"
+        2 -> "Off for this game"
+        else -> if (Music.on(this)) "Follows the Music page (on)" else "Follows the Music page (off)"
+    } + if (Music.custom(this, pkg)) ", its own playlist" else ""
+
+    // The Music page: the Play Sound switch with the Import button beside it, the loop mode, the volume and the tracks.
+    private fun musicPage(box: LinearLayout) {
+        header(box, "Music")
+        val c = card(box, null)
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        sw.isChecked = Music.on(this)
+        sw.setOnCheckedChangeListener { _, on ->
+            holdRefresh(); Music.setOn(this, on)
+            outView.text = if (on) "Play Sound ON. Music plays while a game runs (a game can choose otherwise on its Music page)." else "Play Sound OFF. Games that don't choose \"Always plays\" stay quiet."
+        }
+        c.addView(texts("Play Sound", "Plays your tracks while a game runs"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(com.google.android.material.button.MaterialButton(this).apply {
+            text = "Import"; isAllCaps = false
+            setOnClickListener {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"; putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }, musicRequest)
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
+        c.addView(sw)
+
+        action(box, "Loop", Music.loopNames[Music.loop(this)] + ". Tap to change") { Music.setLoop(this, (Music.loop(this) + 1) % 4); refreshPage() }
+        toggle(box, "Keep playing after the game closes", "Off: the music stops with the game. On: it carries on, like a plain player",
+            { Music.keepAfter(this) }) { Music.setKeepAfter(this, !Music.keepAfter(this)) }
+
+        val vc = card(box, null)
+        vc.orientation = LinearLayout.VERTICAL
+        val vl = label("Volume ${Music.volume(this)} %", 16f, cText)
+        vc.addView(vl)
+        vc.addView(android.widget.SeekBar(this).apply {
+            max = 100; progress = Music.volume(this@MainActivity)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, user: Boolean) { vl.text = "Volume $v %"; if (user) Music.setVolume(this@MainActivity, v) }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+            })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        vc.addView(label("The music's own volume, separate from the game's.", 12f, cSub))
+
+        val playing = MusicService.running
+        action(box, if (playing) "Stop the music" else "Play now", if (playing) "Stops what is playing" else "Try your playlist now. The notification has the controls") {
+            if (MusicService.running) stopService(Intent(this, MusicService::class.java))
+            else if (Music.playlist(this, null).isEmpty()) outView.text = "Nothing to play: import tracks and switch at least one on."
+            else startForegroundService(Intent(this, MusicService::class.java).setAction(MusicService.ACTION_START))
+            ui.postDelayed({ refreshPage() }, 400)
+        }
+
+        header(box, "Tracks")
+        val ts = Music.tracks(this)
+        if (ts.isEmpty()) box.addView(label("Nothing imported yet. Tap Import and pick one or more audio files (mp3, m4a, ogg, flac, wav, opus). They are copied into the app, so they keep working if you move the originals.", 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+        for (t in ts) {
+            val r = card(box, null)
+            val s2 = com.google.android.material.materialswitch.MaterialSwitch(this)
+            s2.isChecked = t.enabled
+            s2.setOnCheckedChangeListener { _, on -> holdRefresh(); Music.setEnabled(this, t.name, on) }
+            r.addView(texts(t.shown(), if (t.artist.isNotBlank()) t.artist else t.name), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(s2)
+            r.isLongClickable = true
+            r.setOnLongClickListener {
+                MaterialAlertDialogBuilder(this).setTitle("Remove ${t.shown()}?")
+                    .setMessage("The copy inside the app is deleted. Your original file is not touched.")
+                    .setPositiveButton("Remove") { _, _ -> Music.remove(this, t.name); refreshPage() }
+                    .setNegativeButton("Cancel", null).show()
+                true
+            }
+        }
+        if (ts.isNotEmpty()) box.addView(label("A switch takes a track in or out of the default playlist. Press and hold a track to remove it.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+    }
+
+    // One game's music: follow the Music page, always play, or stay silent; and an optional playlist of its own.
+    private fun musicGamePage(box: LinearLayout, pkg: String) {
+        header(box, "Music for this game")
+        action(box, "Music", musicSummary(pkg).substringBefore(", its") + ". Tap to change") {
+            Music.setMode(this, pkg, (Music.mode(this, pkg) + 1) % 3); refreshPage()
+        }
+        box.addView(label("Follow the Music page: plays when its Play Sound switch is on. Always plays: plays here even if Play Sound is off. Off: silent in this game. It takes effect the next time the game starts.", 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+        toggle(box, "Own playlist", "Off: the tracks switched on in the Music page. On: only the tracks picked below",
+            { Music.custom(this, pkg) }) { Music.setCustom(this, pkg, !Music.custom(this, pkg)) }
+        if (Music.custom(this, pkg)) {
+            header(box, "Tracks for this game")
+            val ts = Music.tracks(this)
+            if (ts.isEmpty()) box.addView(label("Nothing imported yet. Import tracks on the Music page first.", 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+            val picked = Music.picked(this, pkg)
+            for (t in ts) {
+                val r = card(box, null)
+                val s2 = com.google.android.material.materialswitch.MaterialSwitch(this)
+                s2.isChecked = t.name in picked
+                s2.setOnCheckedChangeListener { _, on -> holdRefresh(); Music.setPicked(this, pkg, t.name, on) }
+                r.addView(texts(t.shown(), if (t.artist.isNotBlank()) t.artist else t.name), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                r.addView(s2)
+            }
+            if (ts.isNotEmpty() && picked.none { p -> ts.any { it.name == p } }) box.addView(label("No track picked: this game will be silent.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        }
+    }
+
     // asks first (with the space it frees), then deletes in the background and goes back to the games list
     private fun removeGame(pkg: String) {
         val name = GameMeta.name(this, pkg)
@@ -1481,6 +1599,8 @@ class MainActivity : Activity() {
         p == "device" -> "Device (defaults)"
         p == "driver" -> "Driver (defaults)"
         p == "tools" -> "Tools"
+        p == "music" -> "Music"
+        p.startsWith("music:") -> GameMeta.name(this, p.removePrefix("music:")) + " music"
         p == "diag" -> "Diagnostics"
         p.startsWith("game:") -> GameMeta.name(this, p.removePrefix("game:")) + " settings"
         p.startsWith("override:") -> GameMeta.name(this, p.removePrefix("override:")) + " files"
@@ -1531,6 +1651,8 @@ class MainActivity : Activity() {
             page == "device" -> addDevice(box)
             page == "driver" -> addDriver(box)
             page == "tools" -> toolsPage(box)
+            page == "music" -> musicPage(box)
+            page.startsWith("music:") -> musicGamePage(box, page.removePrefix("music:"))
             page == "diag" -> diagPage(box)
             page.startsWith("game:") -> gameSettingsPage(box, page.removePrefix("game:"))
             page.startsWith("override:") -> overridePage(box, page.removePrefix("override:"))
@@ -1676,6 +1798,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (drawerOpen) { closeDrawer(); return }
         if (page.startsWith("override:")) { showPage("game:" + page.removePrefix("override:")); return }
+        if (page.startsWith("music:")) { showPage("game:" + page.removePrefix("music:")); return }
         if (page != "games") { showPage("games"); return }
         super.onBackPressed()
     }
@@ -1781,6 +1904,7 @@ class MainActivity : Activity() {
             addView(drawerItem("Device", "device"), lp())
             addView(drawerItem("Driver", "driver"), lp())
             addView(drawerHeader("More"))
+            addView(drawerItem("Music", "music"), lp())
             addView(drawerItem("Tools and logs", "tools"), lp())
             addView(drawerItem("Diagnostics", "diag"), lp())
             setPadding(0, 0, 0, dp(24))
