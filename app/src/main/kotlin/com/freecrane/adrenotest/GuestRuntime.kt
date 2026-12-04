@@ -109,6 +109,9 @@ object GuestRuntime {
         Log.i(TAG, "launch step 2 (real): custom driver")
         Log.i(TAG, Util.syncAngle(app, root, Tweaks.angle(app)))
         Util.ensureShim(app, libDir)
+        // Some games run one of their own libraries as a program (TDKR starts libqemu.so with Runtime.exec): that needs the execute bit,
+        // which files unpacked from the APK don't get ("Cannot run program ... error=13, Permission denied").
+        try { libDir.listFiles()?.forEach { if (it.isFile && it.name.endsWith(".so") && !it.canExecute()) it.setExecutable(true, false) } } catch (_: Throwable) { }
         val p = Util.paths(app, true)
         val status = Native.openCustom(p[0], p[1], p[2], p[3])
         if (status != "custom driver open") throw IllegalStateException(status)
