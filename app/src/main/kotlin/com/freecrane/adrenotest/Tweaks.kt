@@ -87,74 +87,8 @@ object Tweaks {
     fun fsrHalf(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("fsr_half", true)
     fun setFsrHalf(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("fsr_half", on).commit() }
 
-    // Ignore the notch / camera cut-out: the game's window is drawn into the cut-out area too (the whole screen).
-    fun ignoreNotch(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("ignore_notch", false)
-    fun setIgnoreNotch(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("ignore_notch", on).commit() }
-
-    private val notchWatched = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.view.Window, Boolean>())
-    private val notchDiag = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.view.Window, Boolean>())
-
-    // A game can set its own cut-out mode at any moment (a screen change, a late style). While "Ignore notch" is on, every layout
-    // pass of the window checks the mode and puts ours back, so the picture is never left in the safe area for long.
-    private fun keepNotch(a: android.app.Activity) {
-        val w = a.window
-        if (!notchWatched.add(w)) return
-        val mode = if (android.os.Build.VERSION.SDK_INT >= 30) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                   else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        w.decorView.viewTreeObserver.addOnGlobalLayoutListener {
-            try {
-                val lp = w.attributes
-                if (lp.layoutInDisplayCutoutMode != mode) {
-                    Log.i("GuestHost", "display: the game changed the cut-out mode to ${lp.layoutInDisplayCutoutMode}, set back to $mode")
-                    lp.layoutInDisplayCutoutMode = mode; w.attributes = lp
-                }
-            } catch (_: Throwable) { }
-        }
-    }
-
-    // One line a few seconds after the window shows, whatever the setting: what the game's window is really doing.
-    private fun diagOnce(a: android.app.Activity) {
-        val w = a.window
-        if (!notchDiag.add(w)) return
-        w.decorView.postDelayed({
-            try {
-                val lp = w.attributes
-                val ins = if (android.os.Build.VERSION.SDK_INT >= 28) w.decorView.rootWindowInsets?.displayCutout else null
-                val dm = android.util.DisplayMetrics(); @Suppress("DEPRECATION") a.windowManager.defaultDisplay.getRealMetrics(dm)
-                Log.i("GuestHost", "display: ${a.javaClass.simpleName} after 3 s: notch ${if (ignoreNotch(a)) "ignored" else "kept"}, cut-out mode ${lp.layoutInDisplayCutoutMode}, flags 0x${Integer.toHexString(lp.flags)}, " +
-                    "window ${w.decorView.width}x${w.decorView.height}, screen ${dm.widthPixels}x${dm.heightPixels}, cut-out insets " +
-                    (if (ins != null) "L${ins.safeInsetLeft} T${ins.safeInsetTop} R${ins.safeInsetRight} B${ins.safeInsetBottom}" else "none"))
-            } catch (_: Throwable) { }
-        }, 3000)
-    }
-
     // Called for the game's window in the game process (when it is created, and again when it resumes).
     fun applyWindow(a: android.app.Activity) {
-        try {
-            if (ignoreNotch(a) && android.os.Build.VERSION.SDK_INT >= 28) {
-                val w = a.window
-                val mode = if (android.os.Build.VERSION.SDK_INT >= 30) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                           else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                val lp = w.attributes
-                Log.i("GuestHost", "display: notch setting wanted $mode, window has ${lp.layoutInDisplayCutoutMode}, flags 0x${Integer.toHexString(lp.flags)}")
-                // The cut-out mode only counts when the window is laid out over the whole screen: some games leave that to the system bars.
-                val want = android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                if (lp.flags and want != want) { lp.flags = lp.flags or want; w.attributes = lp }
-                if (android.os.Build.VERSION.SDK_INT >= 30) try { w.setDecorFitsSystemWindows(false) } catch (_: Throwable) { }
-                try {
-                    val b = if (android.os.Build.VERSION.SDK_INT >= 30) a.windowManager.currentWindowMetrics.bounds else null
-                    val dm = android.util.DisplayMetrics(); @Suppress("DEPRECATION") a.windowManager.defaultDisplay.getRealMetrics(dm)
-                    w.decorView.post { Log.i("GuestHost", "display: window ${w.decorView.width}x${w.decorView.height}, screen ${dm.widthPixels}x${dm.heightPixels}" + (if (b != null) ", window bounds ${b.width()}x${b.height()}" else "")) }
-                } catch (_: Throwable) { }
-                if (lp.layoutInDisplayCutoutMode != mode) {
-                    lp.layoutInDisplayCutoutMode = mode
-                    w.attributes = lp
-                    Log.i("GuestHost", "display: the game's window is drawn under the notch")
-                }
-            }
-            if (ignoreNotch(a) && android.os.Build.VERSION.SDK_INT >= 28) keepNotch(a)
-            diagOnce(a)
-        } catch (t: Throwable) { Log.w("GuestHost", "display: ignoring the notch failed: $t") }
         applySustained(a)
         applyRefresh(a)
     }
@@ -353,7 +287,7 @@ object Tweaks {
             } else Os.setenv("LAS_PCACHE", "0", true)
             Os.setenv("LAS_PRIO", if (sustained(ctx)) "1" else "0", true)
             Epi.apply(ctx)
-            Log.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth diagnostic ${if (depthDiag(ctx)) "on" else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; notch ${if (ignoreNotch(ctx)) "ignored" else "kept"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
+            Log.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth diagnostic ${if (depthDiag(ctx)) "on" else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
         } catch (t: Throwable) {
             Log.w("GuestHost", "tweaks failed: $t")
         }
