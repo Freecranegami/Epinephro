@@ -91,6 +91,43 @@ object Tweaks {
     fun ignoreNotch(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("ignore_notch", false)
     fun setIgnoreNotch(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("ignore_notch", on).commit() }
 
+    private val notchWatched = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.view.Window, Boolean>())
+    private val notchDiag = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.view.Window, Boolean>())
+
+    // A game can set its own cut-out mode at any moment (a screen change, a late style). While "Ignore notch" is on, every layout
+    // pass of the window checks the mode and puts ours back, so the picture is never left in the safe area for long.
+    private fun keepNotch(a: android.app.Activity) {
+        val w = a.window
+        if (!notchWatched.add(w)) return
+        val mode = if (android.os.Build.VERSION.SDK_INT >= 30) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                   else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        w.decorView.viewTreeObserver.addOnGlobalLayoutListener {
+            try {
+                val lp = w.attributes
+                if (lp.layoutInDisplayCutoutMode != mode) {
+                    Log.i("GuestHost", "display: the game changed the cut-out mode to ${lp.layoutInDisplayCutoutMode}, set back to $mode")
+                    lp.layoutInDisplayCutoutMode = mode; w.attributes = lp
+                }
+            } catch (_: Throwable) { }
+        }
+    }
+
+    // One line a few seconds after the window shows, whatever the setting: what the game's window is really doing.
+    private fun diagOnce(a: android.app.Activity) {
+        val w = a.window
+        if (!notchDiag.add(w)) return
+        w.decorView.postDelayed({
+            try {
+                val lp = w.attributes
+                val ins = if (android.os.Build.VERSION.SDK_INT >= 28) w.decorView.rootWindowInsets?.displayCutout else null
+                val dm = android.util.DisplayMetrics(); @Suppress("DEPRECATION") a.windowManager.defaultDisplay.getRealMetrics(dm)
+                Log.i("GuestHost", "display: ${a.javaClass.simpleName} after 3 s: notch ${if (ignoreNotch(a)) "ignored" else "kept"}, cut-out mode ${lp.layoutInDisplayCutoutMode}, flags 0x${Integer.toHexString(lp.flags)}, " +
+                    "window ${w.decorView.width}x${w.decorView.height}, screen ${dm.widthPixels}x${dm.heightPixels}, cut-out insets " +
+                    (if (ins != null) "L${ins.safeInsetLeft} T${ins.safeInsetTop} R${ins.safeInsetRight} B${ins.safeInsetBottom}" else "none"))
+            } catch (_: Throwable) { }
+        }, 3000)
+    }
+
     // Called for the game's window in the game process (when it is created, and again when it resumes).
     fun applyWindow(a: android.app.Activity) {
         try {
@@ -115,6 +152,8 @@ object Tweaks {
                     Log.i("GuestHost", "display: the game's window is drawn under the notch")
                 }
             }
+            if (ignoreNotch(a) && android.os.Build.VERSION.SDK_INT >= 28) keepNotch(a)
+            diagOnce(a)
         } catch (t: Throwable) { Log.w("GuestHost", "display: ignoring the notch failed: $t") }
         applySustained(a)
         applyRefresh(a)
