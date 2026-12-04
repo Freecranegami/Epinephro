@@ -57,7 +57,7 @@ object Recorder {
     fun outDir(): File = File(android.os.Environment.getExternalStorageDirectory(), "Epinephro/Screenrecords")
 
     // ---- the control file shared with the layer (see rec.c for the layout) ----
-    private var ctl: MappedByteBuffer? = null
+    private var ctl: ByteBuffer? = null
     private fun file(ctx: Context) = File(ctx.filesDir, "rec_ctl.bin")
 
     // Before the game's libraries load: the file, and the switch that makes the layer allow copies out of the game's swapchain.
