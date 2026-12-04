@@ -448,6 +448,10 @@ object Importer {
         File(dir, "abis.txt").writeText(abis.joinToString(","))
         val engine = Engines.detect(libDir, if (libCount > 0) vulkanLibs.isNotEmpty() else null)
         Engines.write(dir, engine)
+        // A new game gets its own storage folders. Without them a game that asks for "its files folder" gets this app's whole
+        // folder (every game's files and drivers inside it): Mindustry then tried to move all of it to external storage at
+        // start and never got further. Games imported before this keep their setting, as their saves are in the old place.
+        try { if (!Prefs.gameOnly(ctx, pkg).contains("gpaths")) Prefs.gameOnly(ctx, pkg).edit().putBoolean("gpaths", true).commit() } catch (_: Throwable) { }
 
         val unpackErr = try { GuestAssetPacks.unpackAtImport(dir, progress) } catch (t: Throwable) { "Unpacking the game's data failed: $t" }
 
