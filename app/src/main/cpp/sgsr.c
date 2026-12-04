@@ -37,6 +37,8 @@ extern void *vkshim_real_proc(const char *name);
 extern int vkshim_q_family(VkQueue q, uint32_t *family);
 extern VkPhysicalDevice vkshim_phys_of(VkDevice d);
 extern uint32_t vkshim_first_queue_family(int *ok);
+extern int vkshim_rec_wanted(void);
+extern void vkshim_rec_swapchain(long, long, uint32_t, uint32_t, int, int);
 typedef long (*sg_f8)(long, long, long, long, long, long, long, long);
 typedef long (*sg_f2)(long, long);
 typedef long (*sg_f4)(long, long, long, long);
@@ -135,6 +137,7 @@ int vkshim_lsfg_wanted(void) {
 }
 
 void vkshim_lsfg_instance(long pinst, long res) { if (res == 0 && pinst) g_inst = *(VkInstance *)pinst; }
+VkInstance vkshim_instance(void) { return g_inst; }
 
 /* Called before vkCreateDevice: add the features the frame generation shaders need to the game's device. */
 void vkshim_lsfg_predevice(long phys, long pci) {
@@ -1048,7 +1051,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     if (c->hdr) rci.imageColorSpace = (VkColorSpaceKHR)HDR_COLORSPACE;
     rci.imageExtent = caps.currentExtent;
     rci.flags = 0;
-    rci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    rci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (vkshim_rec_wanted() ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);   /* the recorder copies from these */
     if (c->lg) {                                           /* one image more: a generated frame is shown next to the game's */
         rci.minImageCount = ci.minImageCount + 1;
         if (caps.maxImageCount && rci.minImageCount > caps.maxImageCount) rci.minImageCount = caps.maxImageCount;
@@ -1082,6 +1085,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     }
     *(VkSwapchainKHR *)psc = sc;
     *res = VK_SUCCESS;
+    vkshim_rec_swapchain(device, (long)sc, caps.currentExtent.width, caps.currentExtent.height, (int)rci.imageFormat, vkshim_rec_wanted());
     LOGI("sgsr: on (%s): game renders %ux%u, screen %ux%u, %u images, format %d%s", c->mode == 2 ? "FSR 1 EASU+RCAS" : (c->mode == 1 ? "SGSR 1" : "plain scaling"),
          c->in.width, c->in.height, c->out.width, c->out.height, n, (int)c->fmt, c->fx ? ", FXAA before the upscale" : "");
     if (c->hdr) LOGI("hdr: on, the screen gets HDR10 (format %d, colour space HDR10 ST 2084)", (int)c->hfmt);

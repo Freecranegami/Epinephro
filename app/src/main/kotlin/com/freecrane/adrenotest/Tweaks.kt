@@ -279,6 +279,7 @@ object Tweaks {
                 Os.setenv("LAS_ANGLE", "1", true)
             } else Os.setenv("LAS_ANGLE", "0", true)
             PerfOverlay.prepare(ctx)
+            Recorder.prepare(ctx)
             Os.setenv("LAS_FSR_HALF", if (fsrHalf(ctx)) "1" else "0", true)
             val pk = Prefs.scope
             if (pcache(ctx) && pk != null) {

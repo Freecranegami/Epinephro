@@ -26,6 +26,10 @@ extern int vkshim_sgsr_create(long, long, long, long, long (*)(long, long, long,
 extern int vkshim_sgsr_present(long, long, long (*)(long, long), long *);
 extern int vkshim_sgsr_destroy(long, long, long, void (*)(long, long, long, long));
 extern long vkshim_sgsr_images(long, long, long, long, long (*)(long, long, long, long));
+extern int vkshim_rec_wanted(void);
+extern void vkshim_rec_swapchain(long, long, uint32_t, uint32_t, int, int);
+extern void vkshim_rec_destroyed(long);
+extern long vkshim_rec_present(long, long, long (*)(long, long));
 typedef long (*cas_f8)(long, long, long, long, long, long, long, long);
 typedef long (*cas_f2)(long, long);
 typedef void (*cas_f4v)(long, long, long, long);
@@ -504,6 +508,7 @@ long vkshim_cas_create(long device, long pci, long palloc, long psc, cas_f8 real
     /* An opaque swapchain: with INHERIT or a blended mode the picture's alpha reaches the compositor, and the phone's recents
      * screenshot of the game then looks see-through. A game never needs its picture blended with what is behind the window. */
     VkSwapchainCreateInfoKHR opq;
+    const long pciOrig = pci; int recUsage = 0;
     if (pci) {
         opq = *(const VkSwapchainCreateInfoKHR *)pci;
         if (opq.compositeAlpha != VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) {
@@ -512,10 +517,19 @@ long vkshim_cas_create(long device, long pci, long palloc, long psc, cas_f8 real
             opq.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
             pci = (long)&opq;
         }
+        /* the recorder copies the picture out of the swapchain's images: they must allow it (only when recording is switched on for this game) */
+        if (vkshim_rec_wanted() && !(opq.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) { opq.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT; pci = (long)&opq; recUsage = 1; }
     }
     { long sr; if (vkshim_sgsr_create(device, pci, palloc, psc, real, &sr)) return sr; }
-    if ((cas_strength() <= 0.0f && !fxaa_on()) || !pci || !psc || !cas_fn_init())
-        return real(device, pci, palloc, psc, 0, 0, 0, 0);
+    if ((cas_strength() <= 0.0f && !fxaa_on()) || !pci || !psc || !cas_fn_init()) {
+        long used = pci;
+        long r0 = real(device, pci, palloc, psc, 0, 0, 0, 0);
+        if (r0 != VK_SUCCESS && recUsage) { recUsage = 0; used = pciOrig; LOGI("recorder: the swapchain refused the copy flag (%d); this game can't be recorded", (int)r0); r0 = real(device, pciOrig, palloc, psc, 0, 0, 0, 0); }
+        if (r0 == VK_SUCCESS && used && psc) { const VkSwapchainCreateInfoKHR *c0 = (const VkSwapchainCreateInfoKHR *)used;
+            vkshim_rec_swapchain(device, (long)*(VkSwapchainKHR *)psc, c0->imageExtent.width, c0->imageExtent.height, (int)c0->imageFormat,
+                                 (c0->imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0); }
+        return r0;
+    }
     VkSwapchainCreateInfoKHR ci = *(const VkSwapchainCreateInfoKHR *)pci;
     int slot = -1;
     pthread_mutex_lock(&g_mu);
@@ -533,6 +547,7 @@ long vkshim_cas_create(long device, long pci, long palloc, long psc, cas_f8 real
     Cas *c = &g_cas[slot];
     memset(c, 0, sizeof *c);
     c->used = 1; c->sc = *(VkSwapchainKHR *)psc; c->dev = (VkDevice)device; c->fmt = ci.imageFormat; c->ext = ci.imageExtent;
+    vkshim_rec_swapchain(device, (long)c->sc, ci.imageExtent.width, ci.imageExtent.height, (int)ci.imageFormat, 1);    /* CAS's own flags already include the copy flag */
     LOGI("cas: swapchain created: format %d, %ux%u, min images %u (setup happens at the first present)",
          (int)ci.imageFormat, ci.imageExtent.width, ci.imageExtent.height, ci.minImageCount);
     return r;
@@ -571,7 +586,12 @@ static void pace_frame(void) {
     pthread_mutex_unlock(&mu);
 }
 
-long vkshim_cas_present(long queue, long ppi, cas_f2 real) {
+static cas_f2 g_real_present;
+static long rec_wrap(long queue, long ppi) { return vkshim_rec_present(queue, ppi, g_real_present); }
+
+long vkshim_cas_present(long queue, long ppi, cas_f2 real0) {
+    g_real_present = real0;
+    cas_f2 real = rec_wrap;          /* every present of the game goes through the recorder's check (a plain pass-through when not recording) */
     pace_frame();
     { long sr; if (vkshim_sgsr_present(queue, ppi, real, &sr)) return sr; }
     const VkPresentInfoKHR *pi = (const VkPresentInfoKHR *)ppi;
@@ -604,6 +624,7 @@ long vkshim_cas_present(long queue, long ppi, cas_f2 real) {
 }
 
 void vkshim_cas_destroy(long device, long swapchain, long palloc, cas_f4v real) {
+    vkshim_rec_destroyed(swapchain);
     if (vkshim_sgsr_destroy(device, swapchain, palloc, real)) return;
     Cas *c = swapchain ? find((VkSwapchainKHR)swapchain) : NULL;
     if (c) {

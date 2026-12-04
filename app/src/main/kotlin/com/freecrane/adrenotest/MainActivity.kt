@@ -50,6 +50,8 @@ object Native {
     external fun padKey(action: Int, code: Int, device: Int): Int
     external fun padAxes(device: Int, lx: Float, ly: Float, rx: Float, ry: Float, lt: Float, rt: Float, hx: Float, hy: Float): Int
     external fun padStatus(): Int
+    external fun recSurface(surface: android.view.Surface): Long
+    external fun recSurfaceRelease(window: Long)
 
     external fun openCustom(
         tmpDir: String, hookDir: String,
@@ -1219,6 +1221,24 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
+    private fun chooseFrom(title: String, items: List<String>, current: Int, onPick: (Int) -> Unit) {
+        MaterialAlertDialogBuilder(this).setTitle(title)
+            .setSingleChoiceItems(items.toTypedArray(), current) { d, which -> onPick(which); d.dismiss(); refreshPage() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    // Screen recorder (video only): the Start/Stop controls are in a notification while the game runs.
+    private fun addRecorder(b: LinearLayout) {
+        header(b, "Screen recorder")
+        toggle(b, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (video only), with the upscaler and effects as you see them. Applies the next time the game starts.",
+            { Recorder.enabled(this) }) { Recorder.setEnabled(this, !Recorder.enabled(this)); outView.text = "Screen recorder ${if (Recorder.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts." }
+        action(b, "Video size", Recorder.resNames[Recorder.res(this)] + ". Its short side; never larger than the game's picture") { chooseFrom("Video size", Recorder.resNames, Recorder.res(this)) { Recorder.setRes(this, it) } }
+        action(b, "Frame rate", Recorder.fpsNames[Recorder.fps(this)] + ". Frames the game shows faster than this are not recorded") { chooseFrom("Frame rate", Recorder.fpsNames, Recorder.fps(this)) { Recorder.setFps(this, it) } }
+        action(b, "Quality", Recorder.qualityNames[Recorder.quality(this)]) { chooseFrom("Quality", Recorder.qualityNames, Recorder.quality(this)) { Recorder.setQuality(this, it) } }
+        action(b, "Video format", Recorder.codecNames[Recorder.codec(this)] + ". HEVC makes files about half the size of H.264") { chooseFrom("Video format", Recorder.codecNames, Recorder.codec(this)) { Recorder.setCodec(this, it) } }
+        b.addView(label("Videos are saved in Epinephro/Screenrecords on the phone's storage. The phone's hardware encoder does the work, so the game's CPU time is untouched; a recording that is cut off by a crash is not saved.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+    }
+
     private fun addDevice(b: LinearLayout) {
         header(b, "Device")
         action(b, ad("GPU spoof"), GpuSpoof.presets[GpuSpoof.index(this)].label) { chooseGpu(outView) }
@@ -1359,6 +1379,7 @@ class MainActivity : Activity() {
         addEpi(box)
         addPad(box)
         addFrameGen(box, false)
+        addRecorder(box)
         addDevice(box)
         addDriver(box)
         action(box, "Reset this game's settings", "Go back to the defaults") {
@@ -1597,6 +1618,7 @@ class MainActivity : Activity() {
         p == "epi" -> "EpiShaders (defaults)"
         p == "pad" -> "Controls (defaults)"
         p == "device" -> "Device (defaults)"
+        p == "recorder" -> "Screen recorder (defaults)"
         p == "driver" -> "Driver (defaults)"
         p == "tools" -> "Tools"
         p == "music" -> "Music"
@@ -1649,6 +1671,7 @@ class MainActivity : Activity() {
             page == "epi" -> addEpi(box)
             page == "pad" -> addPad(box)
             page == "device" -> addDevice(box)
+            page == "recorder" -> addRecorder(box)
             page == "driver" -> addDriver(box)
             page == "tools" -> toolsPage(box)
             page == "music" -> musicPage(box)
@@ -1901,6 +1924,7 @@ class MainActivity : Activity() {
             addView(drawerItem("EpiShaders", "epi"), lp())
             addView(drawerItem("Controls", "pad"), lp())
             addView(drawerItem("Frame generation", "framegen"), lp())
+            addView(drawerItem("Screen recorder", "recorder"), lp())
             addView(drawerItem("Device", "device"), lp())
             addView(drawerItem("Driver", "driver"), lp())
             addView(drawerHeader("More"))

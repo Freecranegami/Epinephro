@@ -1023,6 +1023,16 @@ JNIEXPORT jint JNICALL Java_com_freecrane_adrenotest_Native_padAxes(JNIEnv *env,
     pad_push(&ev);
     return g_pad_seen;
 }
+/* Screen recorder: the encoder's input Surface as an ANativeWindow pointer, for the Vulkan layer (it makes its second swapchain on it).
+ * The pointer goes to the layer through the recorder's control file, so it holds one reference until recSurfaceRelease. */
+JNIEXPORT jlong JNICALL Java_com_freecrane_adrenotest_Native_recSurface(JNIEnv *env, jobject thiz, jobject surface) {
+    (void)thiz;
+    return (jlong)(intptr_t)ANativeWindow_fromSurface(env, surface);
+}
+JNIEXPORT void JNICALL Java_com_freecrane_adrenotest_Native_recSurfaceRelease(JNIEnv *env, jobject thiz, jlong w) {
+    (void)env; (void)thiz;
+    if (w) ANativeWindow_release((ANativeWindow *)(intptr_t)w);
+}
 JNIEXPORT jint JNICALL Java_com_freecrane_adrenotest_Native_padStatus(JNIEnv *env, jobject thiz) { (void)env; (void)thiz; return (g_pad_used ? 1 : 0) | (g_pad_seen ? 2 : 0); }
 
 static int h_aiq_getEvent(AInputQueue *q, AInputEvent **out) {
