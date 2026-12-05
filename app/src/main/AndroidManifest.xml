@@ -9,7 +9,6 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Permissions games commonly ask for at run time: a game's request is answered by Android for this app, so they must be declared here -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -25,8 +24,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -42,6 +43,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="${appLabel}"
         android:extractNativeLibs="true"
+        android:allowAudioPlaybackCapture="true"
         android:largeHeap="true"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
@@ -106,6 +108,8 @@
         <service android:name=".GuestStubJob4" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".GuestStubJob5" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".GuestStubJob6" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".RecAudioService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <activity android:name=".RecAudioActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".GuestStubJob7" android:process=":guest" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     <uses-library android:name="org.apache.http.legacy" android:required="false" />

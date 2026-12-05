@@ -1230,13 +1230,15 @@ class MainActivity : Activity() {
     // Screen recorder (video only): the Start/Stop controls are in a notification while the game runs.
     private fun addRecorder(b: LinearLayout) {
         header(b, "Screen recorder")
-        toggle(b, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (video only), with the upscaler and effects as you see them. Applies the next time the game starts.",
+        toggle(b, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (and its sound, if you turn that on below), with the upscaler and effects as you see them. Applies the next time the game starts.",
             { Recorder.enabled(this) }) { Recorder.setEnabled(this, !Recorder.enabled(this)); outView.text = "Screen recorder ${if (Recorder.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts." }
+        if (RecAudio.supported()) toggle(b, "Record game sound", "Adds the game's sound (and the music) to the video. The first time you press Start, Android asks to allow capturing sound; a microphone permission is needed for that, but the microphone itself is not recorded.",
+            { RecAudio.enabled(this) }) { RecAudio.setEnabled(this, !RecAudio.enabled(this)); outView.text = "Game sound ${if (RecAudio.enabled(this)) "ON" else "OFF"} for recordings." }
         action(b, "Video size", Recorder.resNames[Recorder.res(this)] + ". Its short side; never larger than the game's picture") { chooseFrom("Video size", Recorder.resNames, Recorder.res(this)) { Recorder.setRes(this, it) } }
         action(b, "Frame rate", Recorder.fpsNames[Recorder.fps(this)] + ". Frames the game shows faster than this are not recorded") { chooseFrom("Frame rate", Recorder.fpsNames, Recorder.fps(this)) { Recorder.setFps(this, it) } }
         action(b, "Quality", Recorder.qualityNames[Recorder.quality(this)]) { chooseFrom("Quality", Recorder.qualityNames, Recorder.quality(this)) { Recorder.setQuality(this, it) } }
         action(b, "Video format", Recorder.codecNames[Recorder.codec(this)] + ". HEVC makes files about half the size of H.264") { chooseFrom("Video format", Recorder.codecNames, Recorder.codec(this)) { Recorder.setCodec(this, it) } }
-        b.addView(label("Videos are saved in Epinephro/Screenrecords on the phone's storage. The phone's hardware encoder does the work, so the game's CPU time is untouched; a recording that is cut off by a crash is not saved.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        b.addView(label("Videos are saved in Epinephro/Screenrecords on the phone's storage. The phone's hardware encoder does the work, so the game's CPU time is untouched; the sound is copied into the file without re-encoding; a recording that is cut off by a crash is not saved.", 12f, cSub).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
     private fun addDevice(b: LinearLayout) {

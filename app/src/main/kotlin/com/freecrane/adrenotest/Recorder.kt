@@ -28,7 +28,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Screen recorder (video only), running in the game's process. The Vulkan layer (rec.c) copies each frame the game presents into the
+// Screen recorder (video, and the game's sound through RecAudio), running in the game's process. The Vulkan layer (rec.c) copies each frame the game presents into the
 // input surface of a hardware video encoder made here; this file makes the encoder, writes the MP4 and owns the recorder's own
 // notification (a separate one from the music's) with Start and Stop. Files go to Epinephro/Screenrecords on the phone's storage.
 object Recorder {
@@ -88,7 +88,10 @@ object Recorder {
     private var outFile: File? = null
     private var tmpFile: File? = null
     private var startedAt = 0L
+    @Volatile private var withSound = false
+    @Volatile private var videoBaseUs = -1L
     private var lastMsg = ""
+    private var soundNote = ""
     private var gameName = "Game"
     private var registered = false
 
@@ -118,6 +121,7 @@ object Recorder {
         try {
             if (recording) stopNow()
             val app = HostApp.instance
+            RecAudio.quit(app)
             app.getSystemService(NotificationManager::class.java).cancel(NOTE_ID)
             if (registered) { try { app.unregisterReceiver(receiver) } catch (_: Throwable) { }; registered = false }
         } catch (_: Throwable) { }
@@ -125,6 +129,13 @@ object Recorder {
 
     private fun pi(code: Int, action: String): PendingIntent =
         PendingIntent.getBroadcast(HostApp.instance, code, Intent(action).setPackage(HostApp.instance.packageName), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    // With sound on, Start opens a small screen that asks for the sound permission once (see RecAudioActivity); otherwise it just starts.
+    private fun startPi(): PendingIntent {
+        val app = HostApp.instance
+        if (!RecAudio.enabled(app)) return pi(1, ACT_START)
+        return PendingIntent.getActivity(app, 3, Intent(app, RecAudioActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
 
     private fun notifyState() {
         val app = HostApp.instance
@@ -134,12 +145,12 @@ object Recorder {
         b.setSmallIcon(android.R.drawable.ic_menu_camera).setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (recording) {
-            b.setContentTitle("Recording $gameName").setContentText("Video only. Tap Stop to save it.")
+            b.setContentTitle("Recording $gameName").setContentText(if (withSound) "Video and game sound. Tap Stop to save it." else "Video only. Tap Stop to save it.")
                 .setShowWhen(true).setWhen(startedAt).setUsesChronometer(true)
                 .addAction(Notification.Action.Builder(Icon.createWithResource(app, android.R.drawable.ic_media_pause), "Stop", pi(2, ACT_STOP)).build())
         } else {
-            b.setContentTitle("Screen recorder").setContentText(if (lastMsg.isNotEmpty()) lastMsg else "Ready. Records $gameName into Epinephro/Screenrecords.")
-                .addAction(Notification.Action.Builder(Icon.createWithResource(app, android.R.drawable.ic_media_play), "Start recording", pi(1, ACT_START)).build())
+            b.setContentTitle("Screen recorder").setContentText(if (lastMsg.isNotEmpty()) lastMsg else "Ready. Records $gameName${if (RecAudio.enabled(app)) " with its sound" else ""} into Epinephro/Screenrecords.")
+                .addAction(Notification.Action.Builder(Icon.createWithResource(app, android.R.drawable.ic_media_play), "Start recording", startPi()).build())
         }
         nm.notify(NOTE_ID, b.build())
     }
@@ -250,6 +261,12 @@ object Recorder {
         val mx = MediaMuxer(tmp.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         muxer = mx; tmpFile = tmp; outFile = fin
 
+        // the sound first, so its start is never later than the picture's
+        withSound = false; videoBaseUs = -1L
+        if (RecAudio.enabled(app)) {
+            val why = RecAudio.begin(app)
+            if (why == null) withSound = true else { soundNote = "no sound ($why)"; Log.w(TAG, "recorder: recording without sound: $why") }
+        }
         // tell the layer (it starts at the game's next frame)
         c.putLong(8, window); c.putInt(16, w); c.putInt(20, h); c.putInt(24, fps)
         c.putInt(32, 0)
@@ -262,6 +279,7 @@ object Recorder {
             val b = ByteArray(192); c.position(64); c.get(b); c.position(0)
             val msg = String(b).trim { it == '\u0000' || it <= ' ' }
             c.putInt(4, 2)
+            if (withSound) { RecAudio.end(app); withSound = false }
             fail(if (st < 0 && msg.isNotEmpty()) msg else "the game didn't show a frame (is it paused?)")
             return
         }
@@ -293,7 +311,7 @@ object Recorder {
                 val buf: ByteBuffer? = k.getOutputBuffer(i)
                 if (bi.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) bi.size = 0
                 if (bi.size > 0 && started && buf != null) {
-                    if (base < 0) base = bi.presentationTimeUs
+                    if (base < 0) { base = bi.presentationTimeUs; videoBaseUs = base }
                     bi.presentationTimeUs -= base
                     buf.position(bi.offset); buf.limit(bi.offset + bi.size)
                     mx.writeSampleData(track, buf, bi)
@@ -325,8 +343,23 @@ object Recorder {
         val t = tmpFile; val f = outFile
         tmpFile = null; outFile = null
         if (t != null && f != null) {
+            var sound = false
+            if (withSound) {
+                val app = HostApp.instance
+                val a = RecAudio.end(app)
+                val st = RecAudio.startUs(app)
+                if (a != null && had && st > 0 && videoBaseUs > 0) {
+                    val joined = File(t.parentFile, f.name + ".joining")
+                    Log.i(TAG, "recorder: sound starts ${(st - videoBaseUs) / 1000} ms after the first frame")
+                    if (RecAudio.join(t, a, st - videoBaseUs, joined)) { t.delete(); joined.renameTo(t); sound = true }
+                    else soundNote = "no sound (couldn't join it to the video)"
+                } else if (had) soundNote = "no sound (nothing was captured)"
+                a?.delete()
+                withSound = false
+            }
             if (had && t.exists() && t.length() > 0 && t.renameTo(f)) {
-                lastMsg = "Saved ${f.name} (${Caches.fmt(f.length())}) in Epinephro/Screenrecords."
+                lastMsg = "Saved ${f.name} (${Caches.fmt(f.length())}) in Epinephro/Screenrecords" + (if (sound) " with sound." else if (soundNote.isNotEmpty()) ". $soundNote." else ".")
+                soundNote = ""
                 Log.i(TAG, "recorder: saved ${f.path} (${f.length()} bytes)")
                 try { android.media.MediaScannerConnection.scanFile(HostApp.instance, arrayOf(f.path), arrayOf("video/mp4"), null) } catch (_: Throwable) { }
             } else {
