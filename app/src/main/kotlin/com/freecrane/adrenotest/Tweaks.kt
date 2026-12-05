@@ -329,7 +329,8 @@ object Caches {
         val rows = ArrayList<Pair<String, Long>>()
         fun add(label: String, d: File?) { d?.listFiles()?.forEach { rows.add("$label/${it.name}" to size(it)) } }
         add("files", ctx.filesDir); add("files/guests", File(ctx.filesDir, "guests")); add("cache", ctx.cacheDir); add("code_cache", ctx.codeCacheDir)
-        return rows.filter { it.second > 20L * 1048576 && it.first != "files/guests" }.sortedByDescending { it.second }.take(12).joinToString("\n") { it.first + ": " + fmt(it.second) }
+        try { ctx.getExternalFilesDirs(null).forEach { add("external-files", it) }; ctx.externalCacheDirs.forEach { add("external-cache", it) }; ctx.obbDirs.forEach { add("obb", it) } } catch (_: Throwable) { }
+        return rows.filter { it.second > 20L * 1048576 && it.first != "files/guests" }.sortedByDescending { it.second }.take(14).joinToString("\n") { it.first + ": " + fmt(it.second) } + "\nTotal of the app's own folders: " + fmt(listOf(ctx.filesDir, ctx.cacheDir, ctx.codeCacheDir).sumOf { size(it) })
     }
     fun fmt(b: Long): String = when {
         b < 1024 -> "$b B"
