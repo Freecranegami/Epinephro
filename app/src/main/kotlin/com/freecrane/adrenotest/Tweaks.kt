@@ -309,9 +309,32 @@ object Caches {
     fun clear(ctx: Context, pkg: String?) { if (pkg == null) root(ctx).deleteRecursively() else File(root(ctx), pkg).deleteRecursively() }
     fun tempSize(ctx: Context): Long = size(ctx.cacheDir)
     fun clearTemp(ctx: Context) { ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+    // Things left behind by removed or interrupted games: import staging, game folders with no APK, and per-game folders
+    // (data, pipeline caches, overrides, dex cache) of games that are no longer imported.
+    fun leftovers(ctx: Context): List<File> {
+        val out = ArrayList<File>()
+        val f = ctx.filesDir
+        val have = GameMeta.games(ctx).toSet()
+        File(f, "import_staging").takeIf { it.exists() }?.let { out.add(it) }
+        File(f, "guests").listFiles()?.forEach { if (it.isDirectory && !File(it, "base.apk").exists()) out.add(it) }
+        for (top in listOf("guestdata", "pcache", "overrides", "overrides_orig"))
+            File(f, top).listFiles()?.forEach { if (it.name !in have) out.add(it) }
+        File(ctx.codeCacheDir, "guestdex").listFiles()?.forEach { d -> if (have.none { d.name.contains(it) }) out.add(d) }
+        return out
+    }
+    fun leftoverSize(ctx: Context): Long = leftovers(ctx).sumOf { size(it) }
+    fun clearLeftovers(ctx: Context) { leftovers(ctx).forEach { it.setWritable(true); it.deleteRecursively() } }
+    // where the app's space goes: the biggest items of the app's private folders, largest first
+    fun breakdown(ctx: Context): String {
+        val rows = ArrayList<Pair<String, Long>>()
+        fun add(label: String, d: File?) { d?.listFiles()?.forEach { rows.add("$label/${it.name}" to size(it)) } }
+        add("files", ctx.filesDir); add("files/guests", File(ctx.filesDir, "guests")); add("cache", ctx.cacheDir); add("code_cache", ctx.codeCacheDir)
+        return rows.filter { it.second > 20L * 1048576 && it.first != "files/guests" }.sortedByDescending { it.second }.take(12).joinToString("\n") { it.first + ": " + fmt(it.second) }
+    }
     fun fmt(b: Long): String = when {
         b < 1024 -> "$b B"
         b < 1024 * 1024 -> "%.0f KB".format(java.util.Locale.US, b / 1024.0)
-        else -> "%.1f MB".format(java.util.Locale.US, b / 1048576.0)
+        b < 1024L * 1024 * 1024 -> "%.1f MB".format(java.util.Locale.US, b / 1048576.0)
+        else -> "%.2f GB".format(java.util.Locale.US, b / 1073741824.0)
     }
 }

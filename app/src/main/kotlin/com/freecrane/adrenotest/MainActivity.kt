@@ -1302,6 +1302,13 @@ class MainActivity : Activity() {
             action(b, "Temporary files", Caches.fmt(Caches.tempSize(this)) + ". Tap to delete.") {
                 Caches.clearTemp(this); outView.text = "Temporary files deleted."; refreshPage()
             }
+            val left = Caches.leftoverSize(this)
+            action(b, "Leftovers of removed games", if (left > 0) Caches.fmt(left) + " left behind by removed or interrupted imports. Tap to delete." else "Nothing left behind") {
+                if (left > 0) Thread { Caches.clearLeftovers(this); runOnUiThread { outView.text = "Leftovers deleted."; refreshPage() } }.start()
+            }
+            action(b, "Where the space goes", "Shows the biggest items in the app's storage") {
+                Thread { val t = Caches.breakdown(this); runOnUiThread { outView.text = t.ifEmpty { "Nothing big." } } }.start()
+            }
         }
     }
 
