@@ -1495,6 +1495,7 @@ class MainActivity : Activity() {
 
         val playing = MusicService.running
         action(box, if (playing) "Stop the music" else "Play now", if (playing) "Stops what is playing" else "Try your playlist now. The notification has the controls") {
+            askNotifications()
             if (MusicService.running) stopService(Intent(this, MusicService::class.java))
             else if (Music.playlist(this, null).isEmpty()) outView.text = "Nothing to play: import tracks and switch at least one on."
             else startForegroundService(Intent(this, MusicService::class.java).setAction(MusicService.ACTION_START))
@@ -1836,8 +1837,20 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::content.isInitialized) refreshPage()
+        if (Music.on(this) || Music.tracks(this).isNotEmpty() || Recorder.enabled(this)) askNotifications()
         Thread { GuestLog.saveIfNewer(applicationContext) }.also { it.isDaemon = true }.start()
     }
+
+    // Android 13+ hides notifications until the user allows them; the music and recorder controls live in notifications
+    private fun askNotifications() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED && !askedNotif) {
+                askedNotif = true
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4712)
+            }
+        } catch (t: Throwable) { }
+    }
+    private var askedNotif = false
 
     // the Epinephro/logs folder on the phone's storage: asked for once, created as soon as storage access is granted
     private fun prepareLogFolder() {

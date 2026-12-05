@@ -126,12 +126,11 @@ object Music {
 
     // ---- called from the game process ----
     fun gameStarted(ctx: Context, pkg: String) {
+        // The game process may hold stale copies of the settings, so the service (in the app's main process, which writes them)
+        // decides whether music plays for this game. A plain startService: the service goes foreground itself when it plays.
         try {
-            if (!playsFor(ctx, pkg)) { ctx.stopService(Intent(ctx, MusicService::class.java)); return }      // music left over from the game before
-            if (playlist(ctx, pkg).isEmpty()) { Log.i(TAG, "music: on for this game but nothing to play"); return }
-            val i = Intent(ctx, MusicService::class.java).setAction(MusicService.ACTION_START).putExtra("pkg", pkg)
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
-            Log.i(TAG, "music: started for $pkg")
+            ctx.startService(Intent(ctx, MusicService::class.java).setAction(MusicService.ACTION_START).putExtra("pkg", pkg).putExtra("gate", true))
+            Log.i(TAG, "music: asked the music service to start for $pkg")
         } catch (t: Throwable) { Log.w(TAG, "music: could not start: $t") }
     }
 

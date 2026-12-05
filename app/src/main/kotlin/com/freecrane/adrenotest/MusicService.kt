@@ -102,7 +102,7 @@ class MusicService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> start(intent.getStringExtra("pkg"))
+            ACTION_START -> start(intent.getStringExtra("pkg"), intent.getBooleanExtra("gate", false))
             ACTION_TOGGLE -> if (paused) resume() else pause()
             ACTION_NEXT -> next(false)
             ACTION_PREV -> prev()
@@ -114,8 +114,10 @@ class MusicService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun start(forGame: String?) {
+    private fun start(forGame: String?, gate: Boolean = false) {
+        if (gate && forGame != null && !Music.playsFor(this, forGame)) { Log.i(TAG, "music: off for $forGame"); stopSelf(); return }
         val files = Music.playlist(this, forGame)
+        Log.i(TAG, "music: starting, ${files.size} track(s)")
         foregroundNow(files.firstOrNull())               // the system wants this within seconds of startForegroundService
         if (files.isEmpty()) { stopSelf(); return }
         val same = mp != null && files.map { it.path } == list.map { it.path }
