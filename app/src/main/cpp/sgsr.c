@@ -216,8 +216,10 @@ static struct {
     void (*record)(void *, void *, uint64_t, uint32_t);
     void (*tick)(void *);
     void (*destroy)(void *);
+    void (*setdepth)(void *, uint64_t, const float *);
     int state;
 } EP;
+extern unsigned vkshim_cap_state(uint64_t *, float *);
 
 static int epi_wanted(void) {
     static int s = -1;
@@ -232,7 +234,7 @@ static int epi_load(void) {
     void *h = dlopen(getenv("LAS_EPI_LIB"), RTLD_NOW | RTLD_LOCAL);
     if (!h) { LOGI("epifx: off, can't load the library: %s", dlerror()); return 0; }
     EP.create = (void *)dlsym(h, "epifx_create"); EP.upload = (void *)dlsym(h, "epifx_upload"); EP.input = (void *)dlsym(h, "epifx_input"); EP.record = (void *)dlsym(h, "epifx_record");
-    EP.tick = (void *)dlsym(h, "epifx_tick"); EP.destroy = (void *)dlsym(h, "epifx_destroy");
+    EP.tick = (void *)dlsym(h, "epifx_tick"); EP.destroy = (void *)dlsym(h, "epifx_destroy"); EP.setdepth = (void *)dlsym(h, "epifx_setdepth");
     if (!EP.create || !EP.input || !EP.upload || !EP.record || !EP.tick || !EP.destroy) { LOGI("epifx: off, library incomplete"); return 0; }
     EP.state = 1;
     return 1;
@@ -1197,6 +1199,7 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
                 if (EP.upload(c->epi, (void *)queue, c->family) != 0) LOGI("epifx: texture upload failed, effects may look wrong");
                 else LOGI("epifx: textures uploaded");
             }
+            if (EP.setdepth) { uint64_t dv = 0; float di[4]; vkshim_cap_state(&dv, di); EP.setdepth(c->epi, dv, di); }
             EP.tick(c->epi);
         }
         VkCommandBuffer cmds[2] = { c->cmd[idx], c->cmd[idx] };

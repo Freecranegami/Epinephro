@@ -2,7 +2,11 @@
 // makes, which render passes use them, how many draws each gets and what the pass does with the depth at its end, then
 // prints a summary into the log. It answers: could screen-space effects (ambient occlusion, depth fog, depth of field)
 // read this game's depth, and what would the layer have to change to get it?
+// It is also the depth CAPTURE (LAS_DEPTHCAP=1): the layer keeps the scene's depth (adds the sampled and copy usage to depth images,
+// turns "discard at the end of the pass" into "store"), picks the scene depth image each frame from these same counters, copies
+// it into an image of its own right after its pass ends, and hands that image to EpiShaders (effects read it as ReShade's depth).
 #include <android/log.h>
+#include <vulkan/vulkan.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,11 +17,19 @@
 #define TAG "vkshim"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
+static int g_cap = -1, g_diag = -1;
 int vkshim_dd_on(void) {
-    static int s = -1;
-    if (s < 0) { const char *e = getenv("LAS_DEPTHDIAG"); s = (e && e[0] == '1') ? 1 : 0; if (s) LOGI("depthdiag: on"); }
-    return s;
+    if (g_diag < 0) {
+        const char *e = getenv("LAS_DEPTHDIAG"), *c = getenv("LAS_DEPTHCAP");
+        g_diag = (e && e[0] == '1') ? 1 : 0; g_cap = (c && c[0] == '1') ? 1 : 0;
+        if (g_diag) LOGI("depthdiag: on");
+        if (g_cap) LOGI("depthcap: on (the scene's depth is kept and copied for EpiShaders)");
+    }
+    return g_diag || g_cap;
 }
+static int cap_on(void) { vkshim_dd_on(); return g_cap > 0; }
+extern void *vkshim_real_proc(const char *);
+extern VkPhysicalDevice vkshim_phys_of(VkDevice);
 
 // ---- small tables ----
 #define NMAP 2048
@@ -53,6 +65,8 @@ typedef struct {
     int colorN; uint32_t color0;
     int secondary;                      // passes that run secondary command buffers (their draws are not counted here)
     int dynamic;                        // seen through dynamic rendering (no render pass object)
+    // capture: what this image did since the last present
+    uint64_t fdraws; uint32_t fpasses; int fcolor;
 } dd_img;
 typedef struct {
     int depth;                          // attachment index of the depth attachment, -1 none
@@ -194,6 +208,10 @@ void vkshim_dd_fb(long info, long pFB, long r) {
 // ---- recording: the pass this thread is inside ----
 typedef struct { int valid; int img; uint64_t draws; uint32_t aw, ah; uint32_t load, store, sload, sstore, fin; float clear; int has_clear; int colorN; uint32_t color0; int secondary, dynamic; } dd_pass;
 static __thread dd_pass tl;
+// what the pass that just ended wants copied (set by vkshim_dd_end, used by vkshim_cap_after right after the real end call)
+static __thread struct { int want; uint64_t img; uint32_t fmt, w, h, fin; } tcopy;
+static volatile int g_chosen = -1;
+static volatile int g_lastclear = -1;   // 1 = the scene depth is cleared to 0 (reversed Z), 0 = to 1, -1 = not cleared in view
 
 // VkRenderPassBeginInfo; contents is 1 for secondary command buffers (0 when unknown)
 void vkshim_dd_begin(long info, long contents) {
@@ -220,23 +238,34 @@ void vkshim_dd_begin(long info, long contents) {
     pthread_mutex_unlock(&g_mu);
 }
 
-// VkRenderingInfo (dynamic rendering)
-void vkshim_dd_begin_dyn(long info) {
-    if (!vkshim_dd_on() || !info) return;
+// VkRenderingInfo (dynamic rendering). Returns the info to pass on: with the capture on, a copy whose depth attachment is stored.
+long vkshim_dd_begin_dyn(long info) {
+    if (!vkshim_dd_on() || !info) return info;
     const unsigned char *p = (const unsigned char *)info;
     memset(&tl, 0, sizeof tl);
     tl.valid = 1; tl.img = -1; tl.dynamic = 1;
     tl.aw = *(const uint32_t *)(p + 28); tl.ah = *(const uint32_t *)(p + 32);
     tl.colorN = (int)*(const uint32_t *)(p + 44);
     const unsigned char *d = *(const unsigned char *const *)(p + 56);
-    if (!d) return;
+    if (!d) return info;
     uint64_t view = *(const uint64_t *)(d + 16);
+    tl.fin = *(const uint32_t *)(d + 24);
     tl.load = *(const uint32_t *)(d + 44); tl.store = *(const uint32_t *)(d + 48);
     if (tl.load == 1) { tl.clear = *(const float *)(d + 52); tl.has_clear = 1; }
     pthread_mutex_lock(&g_mu);
     tl.img = map_get(&m_view, view);
+    int samples1 = tl.img >= 0 && g_img[tl.img].samples == 1;
     pthread_mutex_unlock(&g_mu);
     if (tl.img < 0) tl.img = -2;
+    if (cap_on() && tl.store == 1 && tl.colorN > 0 && samples1) {
+        static __thread unsigned char ri[72], di[72];
+        memcpy(ri, p, 72); memcpy(di, d, 72);
+        *(uint32_t *)(di + 48) = 0;                         // STORE
+        *(const unsigned char **)(ri + 56) = di;
+        tl.store = 0;
+        return (long)ri;
+    }
+    return info;
 }
 
 void vkshim_dd_draw(void) {
@@ -255,6 +284,12 @@ void vkshim_dd_end(void) {
         d->colorN = tl.colorN; d->color0 = tl.color0;
         if (tl.secondary) d->secondary++;
         if (tl.dynamic) d->dynamic = 1;
+        d->fpasses++; d->fdraws += tl.draws; if (tl.colorN > 0) d->fcolor = 1;
+        // the chosen scene depth: copy it right after this pass ends (only a pass that kept its depth, and drew something)
+        if (g_cap > 0 && tl.img == g_chosen && tl.store == 0 && (tl.draws >= 8 || tl.secondary) && d->samples == 1) {
+            tcopy.want = 1; tcopy.img = d->handle; tcopy.fmt = d->fmt; tcopy.w = d->w; tcopy.h = d->h; tcopy.fin = tl.fin;
+            g_lastclear = d->has_clear ? (d->clear < 0.5f ? 1 : 0) : -1;
+        }
     } else if (tl.img == -2) {
         g_untracked_passes++;
     } else {
@@ -322,8 +357,11 @@ static void summary(long secs) {
     pthread_mutex_unlock(&g_mu);
 }
 
+static void cap_select(void);
 void vkshim_dd_present(void) {
     if (!vkshim_dd_on()) return;
+    if (g_cap > 0) cap_select();
+    if (g_diag <= 0) return;
     static const long marks[] = { 6000, 15000, 40000, 120000 };
     static long t0; static int next;
     long t = now_ms();
@@ -331,4 +369,181 @@ void vkshim_dd_present(void) {
     __atomic_add_fetch(&g_frames, 1, __ATOMIC_RELAXED);
     g_frames_total++;
     if (next < 4 && t - t0 >= marks[next]) { next++; summary((t - t0) / 1000); }
+}
+
+
+// =====================================================================================================================
+// Depth capture
+// =====================================================================================================================
+static VkDevice g_dev;
+static struct { VkImage img; VkDeviceMemory mem; VkImageView view; uint32_t fmt, w, h; } g_cp;   // the copy EpiShaders reads
+static volatile unsigned g_gen;            // changes whenever the copy's image changes
+static volatile unsigned long g_copyframe; // the frame count at the last copy
+static unsigned long g_frameno;
+static int g_cap_dead, g_cap_made;
+
+#define PF(T, name) static T name; if (!name) name = (T)vkshim_real_proc(#name)
+
+static int fmt_ok(VkDevice dev, uint32_t fmt, VkFormatFeatureFlags need) {
+    static uint32_t seen[8]; static int ok[8]; static int n;
+    for (int i = 0; i < n; i++) if (seen[i] == fmt) return ok[i];
+    VkPhysicalDevice ph = vkshim_phys_of(dev);
+    PFN_vkGetPhysicalDeviceFormatProperties gfp = (PFN_vkGetPhysicalDeviceFormatProperties)vkshim_real_proc("vkGetPhysicalDeviceFormatProperties");
+    if (!ph || !gfp) return 0;
+    VkFormatProperties fp; gfp(ph, (VkFormat)fmt, &fp);
+    int r = (fp.optimalTilingFeatures & need) == need;
+    if (n < 8) { seen[n] = fmt; ok[n] = r; n++; }
+    return r;
+}
+
+// vkCreateImage, before: the scene depth must be readable and copyable. Returns the info to pass on.
+long vkshim_cap_image(long dev, long info) {
+    if (!cap_on() || !info) return info;
+    if (!g_dev) g_dev = (VkDevice)dev;
+    const uint32_t *v = (const uint32_t *)info;           // VkImageCreateInfo
+    if (v[4] & 0x7) return info;                          // sparse
+    if (v[5] != 1 || !is_depth_fmt(v[6]) || v[12] != 1 || v[13] != 0) return info;   // 2D, depth format, one sample, optimal tiling
+    uint32_t usage = v[14];
+    if (!(usage & 0x20)) return info;                     // not a depth attachment
+    if ((usage & 0x5) == 0x5 && !(usage & 0x40)) return info;   // already sampleable and copyable, nothing to add
+    if (!fmt_ok((VkDevice)dev, v[6], VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT)) return info;
+    static __thread uint32_t buf[24];
+    memcpy(buf, v, 88);
+    buf[14] = (usage | 0x1 | 0x4) & ~0x40u;               // + transfer source, + sampled, - transient
+    return (long)buf;
+}
+
+// vkCreateRenderPass / 2: a colour pass that discards its (single sample) depth at the end keeps it instead. ver 1 or 2.
+long vkshim_cap_rp(long info, long ver) {
+    if (!cap_on() || !info) return info;
+    const unsigned char *p = (const unsigned char *)info;
+    uint32_t nat = *(const uint32_t *)(p + 20), nsub = *(const uint32_t *)(p + 32);
+    const unsigned char *at = *(const unsigned char *const *)(p + 24), *sub = *(const unsigned char *const *)(p + 40);
+    size_t atsz = ver == 2 ? 56 : 36, subsz = ver == 2 ? 88 : 72, o = ver == 2 ? 20 : 4;
+    if (!at || !sub || !nsub || !nat || nat > 32) return info;
+    int need = 0;
+    for (uint32_t i = 0; i < nat; i++) {
+        const unsigned char *a = at + i * atsz;
+        if (is_depth_fmt(*(const uint32_t *)(a + o)) && *(const uint32_t *)(a + o + 4) == 1 && *(const uint32_t *)(a + o + 12) == 1) need = 1;
+    }
+    if (!need) return info;
+    int colour = 0;
+    for (uint32_t s2 = 0; s2 < nsub && s2 < 8; s2++) {
+        const unsigned char *sd = sub + s2 * subsz;
+        uint32_t ncol = ver == 2 ? *(const uint32_t *)(sd + 40) : *(const uint32_t *)(sd + 24);
+        if (ncol) colour = 1;
+    }
+    if (!colour) return info;                             // a depth-only pass (a shadow map) already keeps its depth
+    static __thread unsigned char rpb[96], atb[32 * 56];
+    memcpy(rpb, p, ver == 2 ? 80 : 64);
+    memcpy(atb, at, nat * atsz);
+    for (uint32_t i = 0; i < nat; i++) {
+        unsigned char *a = atb + i * atsz;
+        if (is_depth_fmt(*(uint32_t *)(a + o)) && *(uint32_t *)(a + o + 4) == 1 && *(uint32_t *)(a + o + 12) == 1) *(uint32_t *)(a + o + 12) = 0;   // STORE
+    }
+    *(const unsigned char **)(rpb + 24) = atb;
+    return (long)rpb;
+}
+
+// once per frame: the scene depth is the depth image of a colour pass, one sample, that did the most drawing (or, when the draws are in
+// secondary command buffers and cannot be counted, the biggest picture)
+static void cap_select(void) {
+    pthread_mutex_lock(&g_mu);
+    g_frameno++;
+    int best = -1; double bs = 0; int msaa = 0;
+    for (int i = 0; i < g_ni; i++) {
+        dd_img *d = &g_img[i];
+        if (!d->fpasses || !d->fcolor) continue;
+        if (d->samples != 1 || d->layers != 1) { msaa = 1; continue; }
+        if (d->w < 128 || d->h < 128) continue;
+        double sc = (double)d->fdraws + 10.0 * ((double)d->w * d->h / (1280.0 * 720.0));
+        if (i == g_chosen) sc *= 1.4;                     // stick with the last choice unless another is clearly better
+        if (sc > bs) { bs = sc; best = i; }
+    }
+    static int logged_msaa, last = -2;
+    if (best < 0 && msaa && !logged_msaa) { logged_msaa = 1; LOGI("depthcap: the scene depth is multisampled, not captured (EpiShaders effects that need depth stay off)"); }
+    if (best != last) {
+        last = best;
+        if (best >= 0) { const dd_img *d = &g_img[best]; LOGI("depthcap: scene depth = %s %ux%u (%.0f draws a frame, clear %s)", fmt_name(d->fmt), d->w, d->h, (double)d->fdraws, d->has_clear ? (d->clear < 0.5f ? "0 (reversed Z)" : "1") : "none seen"); }
+        else LOGI("depthcap: no scene depth found this frame");
+    }
+    g_chosen = best;
+    for (int i = 0; i < g_ni; i++) { g_img[i].fdraws = 0; g_img[i].fpasses = 0; g_img[i].fcolor = 0; }
+    pthread_mutex_unlock(&g_mu);
+}
+
+static int cap_make(uint32_t fmt, uint32_t w, uint32_t h) {
+    if (g_cp.img && g_cp.fmt == fmt && g_cp.w == w && g_cp.h == h) return 1;
+    if (g_cap_dead || !g_dev || g_cap_made >= 4) return 0;
+    PF(PFN_vkCreateImage, vkCreateImage); PF(PFN_vkGetImageMemoryRequirements, vkGetImageMemoryRequirements);
+    PF(PFN_vkAllocateMemory, vkAllocateMemory); PF(PFN_vkBindImageMemory, vkBindImageMemory); PF(PFN_vkCreateImageView, vkCreateImageView);
+    PFN_vkGetPhysicalDeviceMemoryProperties gmp = (PFN_vkGetPhysicalDeviceMemoryProperties)vkshim_real_proc("vkGetPhysicalDeviceMemoryProperties");
+    VkPhysicalDevice ph = vkshim_phys_of(g_dev);
+    if (!vkCreateImage || !vkGetImageMemoryRequirements || !vkAllocateMemory || !vkBindImageMemory || !vkCreateImageView || !gmp || !ph) { g_cap_dead = 1; LOGI("depthcap: off, missing Vulkan functions"); return 0; }
+    if (!fmt_ok(g_dev, fmt, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT)) { g_cap_dead = 1; LOGI("depthcap: off, this GPU cannot sample depth format %u", fmt); return 0; }
+    VkImageCreateInfo ci; memset(&ci, 0, sizeof ci);
+    ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = (VkFormat)fmt;
+    ci.extent.width = w; ci.extent.height = h; ci.extent.depth = 1; ci.mipLevels = 1; ci.arrayLayers = 1; ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.tiling = VK_IMAGE_TILING_OPTIMAL; ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage im = 0; VkDeviceMemory mem = 0; VkImageView vw = 0;
+    if (vkCreateImage(g_dev, &ci, NULL, &im) != VK_SUCCESS) { g_cap_dead = 1; LOGI("depthcap: off, could not make the depth copy"); return 0; }
+    VkMemoryRequirements mr; vkGetImageMemoryRequirements(g_dev, im, &mr);
+    VkPhysicalDeviceMemoryProperties mp; gmp(ph, &mp);
+    uint32_t ti = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
+        if ((mr.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && !(mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT)) { ti = i; break; }
+    if (ti == 0xFFFFFFFFu) for (uint32_t i = 0; i < 32; i++) if (mr.memoryTypeBits & (1u << i)) { ti = i; break; }
+    VkMemoryAllocateInfo ai; memset(&ai, 0, sizeof ai); ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO; ai.allocationSize = mr.size; ai.memoryTypeIndex = ti;
+    if (vkAllocateMemory(g_dev, &ai, NULL, &mem) != VK_SUCCESS || vkBindImageMemory(g_dev, im, mem, 0) != VK_SUCCESS) { g_cap_dead = 1; LOGI("depthcap: off, no memory for the depth copy"); return 0; }
+    VkImageViewCreateInfo vi; memset(&vi, 0, sizeof vi);
+    vi.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO; vi.image = im; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = (VkFormat)fmt;
+    vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 1;
+    if (vkCreateImageView(g_dev, &vi, NULL, &vw) != VK_SUCCESS) { g_cap_dead = 1; LOGI("depthcap: off, no view of the depth copy"); return 0; }
+    // an earlier copy (the game changed its depth size) is left alone: command buffers still in flight may use it
+    g_cp.img = im; g_cp.mem = mem; g_cp.view = vw; g_cp.fmt = fmt; g_cp.w = w; g_cp.h = h; g_cap_made++;
+    __atomic_add_fetch(&g_gen, 1, __ATOMIC_RELEASE);
+    LOGI("depthcap: depth copy made, %ux%u, format %s", w, h, fmt_name(fmt));
+    return 1;
+}
+
+// right after the real vkCmdEndRenderPass / vkCmdEndRendering of the scene pass: copy its depth
+void vkshim_cap_after(long cmd) {
+    if (!tcopy.want) return;
+    tcopy.want = 0;
+    if (!cap_on() || g_cap_dead) return;
+    uint32_t fin = tcopy.fin;
+    if (!(fin == 1 || fin == 3 || fin == 4 || fin == 5)) return;           // layouts we know how to leave the image in
+    if (!cap_make(tcopy.fmt, tcopy.w, tcopy.h)) return;
+    PF(PFN_vkCmdPipelineBarrier, vkCmdPipelineBarrier); PF(PFN_vkCmdCopyImage, vkCmdCopyImage);
+    if (!vkCmdPipelineBarrier || !vkCmdCopyImage) return;
+    VkImageAspectFlags both = (tcopy.fmt == 128 || tcopy.fmt == 129 || tcopy.fmt == 130) ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) : VK_IMAGE_ASPECT_DEPTH_BIT;
+    VkImageMemoryBarrier b[2]; memset(b, 0, sizeof b);
+    for (int i = 0; i < 2; i++) { b[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER; b[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                   b[i].subresourceRange.aspectMask = both; b[i].subresourceRange.levelCount = 1; b[i].subresourceRange.layerCount = 1; }
+    b[0].image = (VkImage)tcopy.img; b[0].oldLayout = (VkImageLayout)fin; b[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    b[0].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; b[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    b[1].image = g_cp.img; b[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; b[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    b[1].srcAccessMask = VK_ACCESS_SHADER_READ_BIT; b[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier((VkCommandBuffer)cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, b);
+    VkImageCopy rg; memset(&rg, 0, sizeof rg);
+    rg.srcSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; rg.srcSubresource.layerCount = 1;
+    rg.dstSubresource = rg.srcSubresource; rg.extent.width = tcopy.w; rg.extent.height = tcopy.h; rg.extent.depth = 1;
+    vkCmdCopyImage((VkCommandBuffer)cmd, (VkImage)tcopy.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_cp.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &rg);
+    b[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; b[0].newLayout = (VkImageLayout)fin;
+    b[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; b[0].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    b[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    b[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier((VkCommandBuffer)cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 2, b);
+    g_copyframe = g_frameno;
+}
+
+// for the effects: the copy's view (0 when there is none or it is stale) and what is known about its depth values.
+// info: [0] 1 = reversed Z, 0 = normal, -1 = unknown; [1] 0 (far/near unknown); [2] 1 when valid; [3] 0
+unsigned vkshim_cap_state(uint64_t *view, float *info) {
+    // the view stays bound while it exists (rebinding is costly); "fresh" says whether this frame's scene was copied recently
+    int fresh = cap_on() && g_cp.view && g_frameno - g_copyframe < 6;
+    *view = (cap_on() && g_cp.view) ? (uint64_t)g_cp.view : 0;
+    info[0] = (float)g_lastclear; info[1] = 0.0f; info[2] = fresh ? 1.0f : 0.0f; info[3] = 0.0f;
+    return g_gen;
 }

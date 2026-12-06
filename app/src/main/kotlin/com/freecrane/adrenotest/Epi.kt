@@ -37,6 +37,7 @@ object Epi {
             Effect("LUT", "LUT", "Colour look from a lookup picture"))),
         Group("Light", listOf(
             Effect("EpiHDR", "Epi HDR (bloom, exposure, light shafts)", "HDR finish: stretched highlights, glow, soft roll-off, gentle auto exposure, optional light shafts"),
+            Effect("EpiAO", "Epi AO (ambient occlusion, light)", "Soft contact shading from the game's own depth. Turns on Depth capture by itself; does nothing if the game's depth can't be captured"),
             Effect("Bloom", "Bloom", "Glow around bright areas"),
             Effect("MagicBloom", "Bloom (Magic, with lens dirt)", "A softer, wider glow"),
             Effect("Vignette", "Vignette", "Darkens the corners"))),
@@ -62,6 +63,7 @@ object Epi {
     /** true: the effects run at the game's own (smaller) size before the upscaler, which costs much less; false: after it, at screen size. */
     fun beforeUpscale(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("epi_pre", true)
     fun setBeforeUpscale(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("epi_pre", on).commit() }
+    fun needsDepth(ctx: Context): Boolean = master(ctx) && on(ctx, "EpiAO")
     fun on(ctx: Context, id: String): Boolean = Prefs.get(ctx).getBoolean("epi_e_$id", false)
     fun setOn(ctx: Context, id: String, v: Boolean) { Prefs.get(ctx).edit().putBoolean("epi_e_$id", v).commit() }
     fun enabledCount(ctx: Context): Int = all.count { on(ctx, it.id) }

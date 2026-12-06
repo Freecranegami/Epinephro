@@ -213,7 +213,7 @@ std::string describe(const std::string &root, const std::string &file) {
     X(DestroyPipeline) X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdDraw) \
     X(CmdPipelineBarrier) X(CmdBlitImage) X(CmdCopyBufferToImage) X(CreateCommandPool) X(DestroyCommandPool) \
     X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(QueueSubmit) X(CreateFence) X(DestroyFence) \
-    X(WaitForFences) X(CreateQueryPool) X(DestroyQueryPool) X(CmdResetQueryPool) X(CmdWriteTimestamp) X(GetQueryPoolResults)
+    X(WaitForFences) X(DeviceWaitIdle) X(CreateQueryPool) X(DestroyQueryPool) X(CmdResetQueryPool) X(CmdWriteTimestamp) X(GetQueryPoolResults)
 
 struct Fn {
 #define X(n) PFN_vk##n n = nullptr;
@@ -376,6 +376,10 @@ struct Fx {
     VkDevice dev = VK_NULL_HANDLE; VkPhysicalDevice phys = VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties mp;
     uint32_t w = 0, h = 0; VkFormat fmt = VK_FORMAT_UNDEFINED;
+    struct DepthW { VkDescriptorSet set; uint32_t binding; VkSampler samp; };
+    std::vector<DepthW> depthW;                           // every descriptor that holds the depth texture
+    VkImageView depthView = VK_NULL_HANDLE;               // the depth copy now bound (null: the 1x1 "far" texel)
+    float depthInfo[4] = { -1.0f, 0.0f, 0.0f, 0.0f };     // what the "depthinfo" uniform shows
     Img A, B, C, dummyDepth;                              // A: the upscaler's picture (made here, written by the shim), B / C: ping-pong
     bool direct = false;                                  // no upscaler pass: the effects read the game's own images (srcs)
     std::vector<Img> srcs;
@@ -881,7 +885,8 @@ bool wire(Fx &x, std::vector<Effect *> &list, std::string &why) {
                             if (perSlot) v = x.srcs[si].v;
                             else { Img &im = imgOf(p.colorIn); v = wantSrgb && im.vs ? im.vs : im.v; }
                         } else if (ti >= 0 && e->tex[ti].kind == 2) {
-                            v = x.dummyDepth.v;
+                            v = x.depthView ? x.depthView : x.dummyDepth.v;
+                            x.depthW.push_back({ dst, sb.entry_point_binding, e->samp[sb.index] });
                         } else if (ti >= 0) {
                             Img &im = e->tex[ti].img;
                             v = wantSrgb && im.vs ? im.vs : im.v;
@@ -1222,6 +1227,29 @@ API void epifx_record(void *hp, void *cbp, uint64_t outFramebuffer, uint32_t slo
 }
 
 // Per frame: time, frame counter and random values for effects that ask for them.
+// The depth the game's scene pass left (a copy made by the shim, in SHADER_READ_ONLY layout), or none (view 0). info: see vkshim_cap_state.
+API void epifx_setdepth(void *hp, uint64_t view, const float *info) {
+    auto *h = static_cast<Handle *>(hp);
+    if (!h) return;
+    Fx &x = h->x;
+    if (info) memcpy(x.depthInfo, info, 16);
+    VkImageView v = reinterpret_cast<VkImageView>(view);
+    if (v == x.depthView || x.depthW.empty()) { x.depthView = v; return; }
+    VkImageView use = v ? v : x.dummyDepth.v;
+    x.f.DeviceWaitIdle(x.dev);                            // the sets may be in use by frames in flight; this happens only when the depth image changes
+    std::vector<VkDescriptorImageInfo> ii(x.depthW.size());
+    std::vector<VkWriteDescriptorSet> ws(x.depthW.size());
+    for (size_t k = 0; k < x.depthW.size(); k++) {
+        ii[k] = { x.depthW[k].samp, use, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        ws[k] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        ws[k].dstSet = x.depthW[k].set; ws[k].dstBinding = x.depthW[k].binding; ws[k].descriptorCount = 1;
+        ws[k].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; ws[k].pImageInfo = &ii[k];
+    }
+    x.f.UpdateDescriptorSets(x.dev, (uint32_t)ws.size(), ws.data(), 0, nullptr);
+    x.depthView = v;
+    LOGI("epifx: depth texture %s (%zu bindings)", v ? "bound" : "back to the empty one", ws.size());
+}
+
 API void epifx_tick(void *hp) {
     auto *h = static_cast<Handle *>(hp);
     Fx &x = h->x;
@@ -1240,6 +1268,7 @@ API void epifx_tick(void *hp) {
             auto setU = [&](unsigned i, uint32_t v) { if (d.offset + i * 4 + 4 <= e->uboCpu.size()) memcpy(&e->uboCpu[d.offset + i * 4], &v, 4); };
             if (d.src == "frametime") setF(0, (float)ms);
             else if (d.src == "framecount") setU(0, (uint32_t)x.frame);
+            else if (d.src == "depthinfo") { for (unsigned i = 0; i < 4; i++) setF(i, x.depthInfo[i]); }
             else if (d.src == "timer") setF(0, (float)timer);
             else if (d.src == "random") setU(0, (uint32_t)(d.mn + (double)(rand() % 32768) / 32768.0 * (d.mx - d.mn)));
             else if (d.src == "date") { setF(0, (float)(lt.tm_year + 1900)); setF(1, (float)(lt.tm_mon + 1)); setF(2, (float)lt.tm_mday); setF(3, (float)(lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec)); }

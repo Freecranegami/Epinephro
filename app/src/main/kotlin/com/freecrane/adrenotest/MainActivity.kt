@@ -526,6 +526,13 @@ class MainActivity : Activity() {
                    else "Depth buffer diagnostic OFF. Applies the next time the game starts."
     }
 
+    private fun toggleDepthCap(out: TextView) {
+        val on = !Tweaks.depthCap(this)
+        Tweaks.setDepthCap(this, on)
+        out.text = if (on) "Depth capture ON: the layer keeps a copy of the game's scene depth for effects such as Epi AO. Costs some memory bandwidth; games with multisampled depth are not captured. It is also switched on by itself when Epi AO is enabled. Applies the next time the game starts."
+                   else "Depth capture OFF (stays on while Epi AO is enabled). Applies the next time the game starts."
+    }
+
     private fun toggleKgslTrace(out: TextView) {
         val on = !Tweaks.kgslTrace(this)
         Tweaks.setKgslTrace(this, on)
@@ -1248,6 +1255,7 @@ class MainActivity : Activity() {
         action(b, "Device spoof", GpuSpoof.devices[GpuSpoof.deviceIndex(this)].label) { chooseDevice(outView) }
         toggle(b, "Focus guard", "Keeps the game running when the notification shade opens", { FocusGuard.enabled(this) }) { toggleFocusGuard(outView) }
         toggle(b, "Light mode", "No diagnostics, best performance. Turn it OFF to record a Guest log for a bug report", { Tweaks.light(this) }) { toggleLight(outView) }
+        toggle(b, "Depth capture", "Lets effects use the game's depth (Epi AO). Experimental, off by default", { Tweaks.depthCap(this) }) { toggleDepthCap(outView) }
         toggle(b, "Depth buffer diagnostic", "Logs whether screen-space effects could use this game's depth. Play 2 minutes, then send the Guest log", { Tweaks.depthDiag(this) }) { toggleDepthDiag(outView) }
         toggle(b, ad("GPU command trace (experimental)"), "Records what the GPU driver asks the kernel to do, to compare Turnip with the Qualcomm driver. Needs Light mode OFF", { Tweaks.kgslTrace(this) }) { toggleKgslTrace(outView) }
     }

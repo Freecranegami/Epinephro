@@ -61,8 +61,8 @@ DIAGV = {"vkCmdSetViewport": (4, "vkshim_diag_viewport(a1, a2, a3)"),
          "vkCmdBeginRenderPass": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, a2)"),
          "vkCmdBeginRenderPass2": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, 0)"),
          "vkCmdBeginRenderPass2KHR": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, 0)"),
-         "vkCmdBeginRendering": (2, "vkshim_diag_rendering(a1); vkshim_dd_begin_dyn(a1)"),
-         "vkCmdBeginRenderingKHR": (2, "vkshim_diag_rendering(a1); vkshim_dd_begin_dyn(a1)"),
+         "vkCmdBeginRendering": (2, "vkshim_diag_rendering(a1); a1 = vkshim_dd_begin_dyn(a1)"),
+         "vkCmdBeginRenderingKHR": (2, "vkshim_diag_rendering(a1); a1 = vkshim_dd_begin_dyn(a1)"),
          "vkCmdEndRenderPass": (1, "vkshim_dd_end()"),
          "vkCmdEndRenderPass2": (2, "vkshim_dd_end()"),
          "vkCmdEndRenderPass2KHR": (2, "vkshim_dd_end()"),
@@ -71,8 +71,12 @@ DIAGV = {"vkCmdSetViewport": (4, "vkshim_diag_viewport(a1, a2, a3)"),
          "vkCmdWriteTimestamp": (4, "vkshim_diag_ts_write()"),
          "vkCmdWriteTimestamp2": (4, "vkshim_diag_ts_write()"),
          "vkCmdWriteTimestamp2KHR": (4, "vkshim_diag_ts_write()")}
-DIAGR = {"vkCreateInstance": "a0 = vkshim_hdr_instance_pre(a0)", "vkCreateImage": "vkshim_diag_image(a1)", "vkCreateFramebuffer": "vkshim_diag_framebuffer(a1)",
+DIAGR = {"vkCreateInstance": "a0 = vkshim_hdr_instance_pre(a0)", "vkCreateImage": "vkshim_diag_image(a1); a1 = vkshim_cap_image(a0, a1)",
+         "vkCreateRenderPass": "a1 = vkshim_cap_rp(a1, 1)", "vkCreateRenderPass2": "a1 = vkshim_cap_rp(a1, 2)", "vkCreateRenderPass2KHR": "a1 = vkshim_cap_rp(a1, 2)", "vkCreateFramebuffer": "vkshim_diag_framebuffer(a1)",
          "vkGetQueryPoolResults": "vkshim_diag_ts_read()"}
+# run after the real call: the depth capture copies the scene's depth right after its pass ends
+DIAGPOST = {"vkCmdEndRenderPass": "vkshim_cap_after(a0)", "vkCmdEndRenderPass2": "vkshim_cap_after(a0)", "vkCmdEndRenderPass2KHR": "vkshim_cap_after(a0)",
+            "vkCmdEndRendering": "vkshim_cap_after(a0)", "vkCmdEndRenderingKHR": "vkshim_cap_after(a0)"}
 # draw commands (up to 7 register arguments): counted by the depth diagnostic, passed on untouched
 DIAGV8 = {n: "vkshim_dd_draw()" for n in ("vkCmdDraw", "vkCmdDrawIndexed", "vkCmdDrawIndirect", "vkCmdDrawIndexedIndirect",
           "vkCmdDrawIndirectCount", "vkCmdDrawIndirectCountKHR", "vkCmdDrawIndirectCountAMD",
@@ -241,7 +245,8 @@ lines.append("extern void vkshim_vrs_instance(long, long); extern void vkshim_vr
 lines.append("extern int vkshim_sgsr_enabled(void);")
 lines.append("extern int vkshim_dd_on(void); extern void vkshim_dd_present(void); extern void vkshim_dd_draw(void); extern void vkshim_dd_end(void);")
 lines.append("extern void vkshim_dd_image(long, long, long); extern void vkshim_dd_view(long, long, long); extern void vkshim_dd_rp(long, long, long, long);")
-lines.append("extern void vkshim_dd_fb(long, long, long); extern void vkshim_dd_begin(long, long); extern void vkshim_dd_begin_dyn(long);")
+lines.append("extern void vkshim_dd_fb(long, long, long); extern void vkshim_dd_begin(long, long); extern long vkshim_dd_begin_dyn(long);")
+lines.append("extern long vkshim_cap_image(long, long); extern long vkshim_cap_rp(long, long); extern void vkshim_cap_after(long);")
 lines.append("typedef void (*vkshim_f8v)(long, long, long, long, long, long, long, long);")
 lines.append("typedef long (*vkshim_f3)(long, long, long);")
 lines.append("typedef long (*vkshim_f4)(long, long, long, long);")
@@ -331,6 +336,8 @@ for i, n in enumerate(names):
         lines.append("__attribute__((visibility(\"default\"))) void %s(long a0, long a1, long a2, long a3) {" % n)
         lines.append("    %s;" % DIAGV[n][1])
         lines.append("    ((vkshim_f4v)vkshim_table[%d])(a0, a1, a2, a3);" % i)
+        if n in DIAGPOST:
+            lines.append("    %s;" % DIAGPOST[n])
         lines.append("}")
     elif n in wrapped_set:
         lines.append("__attribute__((visibility(\"default\"))) long %s(long a0, long a1, long a2, long a3, long a4, long a5, long a6, long a7) {" % n)
