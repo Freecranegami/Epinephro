@@ -13,19 +13,19 @@
 uniform float Strength < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
 	ui_label = "Strength [Epi AO]";
-> = 0.55;
+> = 0.85;
 
 uniform float Radius < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.005; ui_max = 0.08;
 	ui_label = "Radius (screen height) [Epi AO]";
 	ui_tooltip = "How far from a pixel the darkening reaches, as a fraction of the screen height. Small: contact shadows. Large: soft, wide shading.";
-> = 0.025;
+> = 0.04;
 
 uniform float Sensitivity < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.002; ui_max = 0.05;
 	ui_label = "Sensitivity [Epi AO]";
 	ui_tooltip = "How much nearer than the surface something must be, as a share of its distance, to shade a pixel. Lower: more shading, more noise on flat ground.";
-> = 0.012;
+> = 0.007;
 
 uniform float Reach < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.05; ui_max = 1.0;
@@ -85,7 +85,9 @@ float PS_AO(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float gx = (abs(zr - zc) < abs(zc - zl) ? (zr - zc) : (zc - zl)) * 0.5;
 	float gy = (abs(zd - zc) < abs(zc - zu) ? (zd - zc) : (zc - zu)) * 0.5;
 	float R = Radius * BUFFER_HEIGHT;
-	float rot = Ign(vpos.xy) * 6.2831853;
+	// a 3x3 repeating pattern of start angles: the 3x3 blur in the composite then cancels the pattern exactly, so nothing crawls
+	float2 cell = floor(vpos.xy) % 3.0;
+	float rot = (cell.x + cell.y * 3.0) / 9.0 * 6.2831853;
 	float acc = 0.0;
 	[unroll] for (int i = 0; i < 8; i++)
 	{
@@ -99,7 +101,7 @@ float PS_AO(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		acc += occ * (1.0 - 0.4 * r);
 	}
 	float fade = 1.0 - smoothstep(FadeDistance, FadeDistance * 3.0, zc);
-	return 1.0 - saturate(acc / 8.0 * 1.6) * fade;
+	return 1.0 - saturate(acc / 8.0 * 2.2) * fade;
 }
 
 float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
@@ -109,12 +111,12 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float2 px = BUFFER_PIXEL_SIZE;
 	float zc = DepthAt(uv);
 	float sum = 0.0, wsum = 0.0;
-	[unroll] for (int k = 0; k < 4; k++)
+	[unroll] for (int k = 0; k < 9; k++)
 	{
-		float2 o = float2((k & 1) ? 1.0 : -1.0, (k & 2) ? 1.0 : -1.0) * px;
+		float2 o = float2(k % 3 - 1, k / 3 - 1) * 2.0 * px;     // one half-resolution pixel apart
 		float2 q = uv + o;
 		float zs = DepthAt(q);
-		float w = 1.0 / (0.002 + abs(zs - zc) / max(zc, 1.0));
+		float w = 1.0 / (0.003 + abs(zs - zc) / max(zc, 1.0));
 		sum += tex2D(sAO, q).r * w;
 		wsum += w;
 	}
