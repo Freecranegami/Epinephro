@@ -36,6 +36,7 @@ object Epi {
             Effect("Monochrome", "Colour tools: Monochrome", "Black and white"),
             Effect("LUT", "LUT", "Colour look from a lookup picture"))),
         Group("Light", listOf(
+            Effect("EpiHDR", "Epi HDR (bloom, exposure, light shafts)", "HDR finish: stretched highlights, glow, soft roll-off, gentle auto exposure, optional light shafts"),
             Effect("Bloom", "Bloom", "Glow around bright areas"),
             Effect("MagicBloom", "Bloom (Magic, with lens dirt)", "A softer, wider glow"),
             Effect("Vignette", "Vignette", "Darkens the corners"))),
