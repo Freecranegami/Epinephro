@@ -40,7 +40,8 @@ object Epi {
             Effect("MagicBloom", "Bloom (Magic, with lens dirt)", "A softer, wider glow"),
             Effect("Vignette", "Vignette", "Darkens the corners"))),
         Group("Style", listOf(
-            Effect("Cartoon", "Cartoon", "Draws dark outlines"))),
+            Effect("Cartoon", "Cartoon", "Draws dark outlines"),
+            Effect("WinlatorCRT", "CRT: Winlator", "The CRT filter of Winlator Bionic: slight colour fringe and fine grid lines"))),
         Group("RetroArch CRT", listOf(
             Effect("zfast_crt", "CRT: zfast (light)", "Cheapest CRT look, scanlines"),
             Effect("CRTEasymode", "CRT: Easymode", "Scanlines and mask"),
