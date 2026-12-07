@@ -43,6 +43,13 @@ uniform float Shafts < __UNIFORM_SLIDER_FLOAT1
 	ui_label = "Light shaft strength [Epi Fog]";
 > = 0.8;
 
+uniform int LightMode <
+	ui_type = "combo";
+	ui_items = "Automatic (brightest sky)\0Manual (sliders below)\0";
+	ui_label = "Light position [Epi Fog]";
+	ui_tooltip = "Automatic looks for the brightest open sky in the picture (the sun or a bright patch) and follows it smoothly. If there is none on screen, the shafts fade out.";
+> = 0;
+
 uniform float SunX < __UNIFORM_SLIDER_FLOAT1
 	ui_min = -1.0; ui_max = 2.0;
 	ui_label = "Light position, across [Epi Fog]";
@@ -71,6 +78,12 @@ uniform float timer < source = "timer"; >;
 
 #include "ReShade.fxh"
 
+texture EpiFogSunCur  { Width = 1; Height = 1; Format = RGBA16F; };
+texture EpiFogSunAcc  { Width = 1; Height = 1; Format = RGBA16F; };
+texture EpiFogSunPrev { Width = 1; Height = 1; Format = RGBA16F; };
+sampler sSunCur  { Texture = EpiFogSunCur; };
+sampler sSunAcc  { Texture = EpiFogSunAcc; };
+sampler sSunPrev { Texture = EpiFogSunPrev; };
 texture EpiFogShaft { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = R8; };
 sampler sShaft { Texture = EpiFogShaft; };
 sampler sDepth { Texture = ReShade::DepthBufferTex; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
@@ -98,11 +111,46 @@ float OpenSky(float2 uv)
 	return smoothstep(FarNear * 0.9, FarNear * 0.99, z);
 }
 
+// finds the light: the centre of the brightest open sky, from a coarse grid of the screen (one pixel does all of it)
+float4 PS_SunFind(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	if (depthinfo.z < 0.5) return float4(0.5, 0.0, 0.0, 0.0);
+	float2 sum = 0.0; float ws = 0.0;
+	[loop] for (int y = 0; y < 9; y++)
+	{
+		[loop] for (int x = 0; x < 16; x++)
+		{
+			float2 q = (float2(x, y) + 0.5) / float2(16.0, 9.0);
+			float sky = OpenSky(q);
+			if (sky > 0.0)
+			{
+				float3 col = ToLinear(tex2Dlod(ReShade::BackBuffer, float4(q, 0.0, 0.0)).rgb);
+				float lum = dot(col, float3(0.2126, 0.7152, 0.0722));
+				float w = sky * pow(saturate((lum - 0.25) / 0.75), 3.0);
+				sum += q * w; ws += w;
+			}
+		}
+	}
+	if (ws < 0.02) return float4(0.5, 0.0, 0.0, 0.0);
+	return float4(sum / ws, saturate(ws / 2.0), 1.0);
+}
+float4 PS_SunBlend(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float4 cur = tex2D(sSunCur, float2(0.5, 0.5));
+	float4 prev = tex2D(sSunPrev, float2(0.5, 0.5));
+	if (cur.a < 0.5 && cur.b <= 0.0) return float4(prev.xy, prev.b * 0.95, 1.0);     // no light in view: keep the last place, fade out
+	float k = prev.b <= 0.001 ? 1.0 : 0.06;
+	return float4(lerp(prev.xy, cur.xy, k), lerp(prev.b, cur.b, 0.1), 1.0);
+}
+float4 PS_SunKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2D(sSunAcc, float2(0.5, 0.5)); }
+
 // how much of the way from this pixel toward the light is open sky (light that reaches the air along that line)
 float PS_Shaft(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
 	if (depthinfo.z < 0.5) return 0.0;
 	float2 sun = float2(SunX, SunY);
+	float conf = 1.0;
+	if (LightMode == 0) { float4 a = tex2Dlod(sSunAcc, float4(0.5, 0.5, 0.0, 0.0)); sun = a.xy; conf = saturate(a.b * 3.0); }
 	float2 d = (sun - uv);
 	float len = length(d);
 	float2 step_ = d / 14.0;
@@ -116,7 +164,7 @@ float PS_Shaft(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		w *= 0.93;
 	}
 	float s = acc / wsum;
-	return s * saturate(1.3 - len * 0.7);                           // weaker far from the light
+	return s * saturate(1.3 - len * 0.7) * conf;                           // weaker far from the light
 }
 
 float3 PS_Fog(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
@@ -154,6 +202,9 @@ float3 PS_Fog(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 
 technique EpiFog
 {
+	pass SunFind  { VertexShader = PostProcessVS; PixelShader = PS_SunFind; RenderTarget = EpiFogSunCur; }
+	pass SunBlend { VertexShader = PostProcessVS; PixelShader = PS_SunBlend; RenderTarget = EpiFogSunAcc; }
+	pass SunKeep  { VertexShader = PostProcessVS; PixelShader = PS_SunKeep; RenderTarget = EpiFogSunPrev; }
 	pass Shaft { VertexShader = PostProcessVS; PixelShader = PS_Shaft; RenderTarget = EpiFogShaft; }
 	pass Fog   { VertexShader = PostProcessVS; PixelShader = PS_Fog; }
 }
