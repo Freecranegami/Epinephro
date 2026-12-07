@@ -257,7 +257,8 @@ long vkshim_dd_begin_dyn(long info) {
     int samples1 = tl.img >= 0 && g_img[tl.img].samples == 1;
     pthread_mutex_unlock(&g_mu);
     if (tl.img < 0) tl.img = -2;
-    if (cap_on() && tl.store == 1 && tl.colorN > 0 && samples1) {
+    // only the chosen scene depth needs to be kept: every other pass keeps discarding its depth (that saves memory bandwidth on tile GPUs)
+    if (cap_on() && tl.store == 1 && tl.colorN > 0 && samples1 && (g_chosen < 0 || tl.img == g_chosen)) {
         static __thread unsigned char ri[72], di[72];
         memcpy(ri, p, 72); memcpy(di, d, 72);
         *(uint32_t *)(di + 48) = 0;                         // STORE
@@ -525,7 +526,7 @@ void vkshim_cap_after(long cmd) {
     b[0].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; b[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     b[1].image = g_cp.img; b[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; b[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     b[1].srcAccessMask = VK_ACCESS_SHADER_READ_BIT; b[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier((VkCommandBuffer)cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, b);
+    vkCmdPipelineBarrier((VkCommandBuffer)cmd, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, b);
     VkImageCopy rg; memset(&rg, 0, sizeof rg);
     rg.srcSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; rg.srcSubresource.layerCount = 1;
     rg.dstSubresource = rg.srcSubresource; rg.extent.width = tcopy.w; rg.extent.height = tcopy.h; rg.extent.depth = 1;

@@ -41,7 +41,9 @@ object Epi {
             Effect("Vignette", "Vignette", "Darkens the corners"))),
         Group("Depth Effects", listOf(
             Effect("EpiAO", "Epi AO (ambient occlusion, light)", "Soft contact shading from the game's own depth"),
-            Effect("EpiGI", "Epi GI (light bounce, Adreno-friendly)", "Cheap colour bleeding at quarter resolution, averaged over frames. Both effects turn on Depth capture by themselves; they do nothing if the game's depth can't be captured"))),
+            Effect("EpiHaze", "Epi Haze (atmospheric)", "Distant scenery fades toward the colour of the air, with less colour and contrast; optional horizon glow on the sky"),
+            Effect("EpiFog", "Epi Fog (volumetric, light shafts)", "Drifting fog that is thicker with distance and near the ground, with light shafts through it from a light you place"),
+            Effect("EpiGI", "Epi GI (light bounce, Adreno-friendly)", "Cheap colour bleeding at quarter resolution, averaged over frames. All of these turn on Depth capture by themselves; they do nothing if the game's depth can't be captured"))),
         Group("Style", listOf(
             Effect("Cartoon", "Cartoon", "Draws dark outlines"),
             Effect("WinlatorCRT", "CRT: Winlator", "The CRT filter of Winlator Bionic: slight colour fringe and fine grid lines"))),
@@ -64,7 +66,7 @@ object Epi {
     /** true: the effects run at the game's own (smaller) size before the upscaler, which costs much less; false: after it, at screen size. */
     fun beforeUpscale(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("epi_pre", true)
     fun setBeforeUpscale(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("epi_pre", on).commit() }
-    fun needsDepth(ctx: Context): Boolean = master(ctx) && (on(ctx, "EpiAO") || on(ctx, "EpiGI"))
+    fun needsDepth(ctx: Context): Boolean = master(ctx) && (on(ctx, "EpiAO") || on(ctx, "EpiGI") || on(ctx, "EpiHaze") || on(ctx, "EpiFog"))
     fun on(ctx: Context, id: String): Boolean = Prefs.get(ctx).getBoolean("epi_e_$id", false)
     fun setOn(ctx: Context, id: String, v: Boolean) { Prefs.get(ctx).edit().putBoolean("epi_e_$id", v).commit() }
     fun enabledCount(ctx: Context): Int = all.count { on(ctx, it.id) }
