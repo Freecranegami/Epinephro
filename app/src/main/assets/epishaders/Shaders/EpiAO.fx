@@ -12,43 +12,43 @@
 
 uniform float Strength < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Strength [Epi AO]";
+	ui_label = "Strength [AO]";
 > = 0.85;
 
 uniform float Radius < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.005; ui_max = 0.08;
-	ui_label = "Radius (screen height) [Epi AO]";
+	ui_label = "Radius (screen height) [AO]";
 	ui_tooltip = "How far from a pixel the darkening reaches, as a fraction of the screen height. Small: contact shadows. Large: soft, wide shading.";
 > = 0.04;
 
 uniform float Sensitivity < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.002; ui_max = 0.05;
-	ui_label = "Sensitivity [Epi AO]";
+	ui_label = "Sensitivity [AO]";
 	ui_tooltip = "How much nearer than the surface something must be, as a share of its distance, to shade a pixel. Lower: more shading, more noise on flat ground.";
 > = 0.007;
 
 uniform float Reach < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.05; ui_max = 1.0;
-	ui_label = "Depth reach [Epi AO]";
+	ui_label = "Depth reach [AO]";
 	ui_tooltip = "Things much nearer than this share of the distance are ignored, so a pole in front of a wall does not leave a dark halo on it.";
 > = 0.25;
 
 uniform float FadeDistance < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 20.0; ui_max = 3000.0;
-	ui_label = "Fade with distance [Epi AO]";
+	ui_label = "Fade with distance [AO]";
 	ui_tooltip = "Shading fades out beyond this distance (in units of the camera's near plane, about 10 cm in many games).";
 > = 400.0;
 
 uniform float FarNear < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 100.0; ui_max = 100000.0;
-	ui_label = "Far / near ratio [Epi AO]";
+	ui_label = "Far / near ratio [AO]";
 	ui_tooltip = "The camera's far plane divided by its near plane. Only changes how distances are counted. 3000 suits most games.";
 > = 3000.0;
 
 uniform int DepthMode <
 	ui_type = "combo";
 	ui_items = "Automatic\0Normal\0Reversed\0";
-	ui_label = "Depth direction [Epi AO]";
+	ui_label = "Depth direction [AO]";
 	ui_tooltip = "Automatic uses what the layer saw (reversed depth is cleared to 0). If the shading sits on the wrong things, try the other.";
 > = 0;
 

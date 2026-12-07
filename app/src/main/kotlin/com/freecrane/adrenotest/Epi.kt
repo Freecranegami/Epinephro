@@ -40,10 +40,10 @@ object Epi {
             Effect("MagicBloom", "Bloom (Magic, with lens dirt)", "A softer, wider glow"),
             Effect("Vignette", "Vignette", "Darkens the corners"))),
         Group("Depth Effects", listOf(
-            Effect("EpiAO", "Epi AO (ambient occlusion, light)", "Soft contact shading from the game's own depth"),
-            Effect("EpiHaze", "Epi Haze (atmospheric)", "Distant scenery fades toward the colour of the air, with less colour and contrast; optional horizon glow on the sky"),
-            Effect("EpiFog", "Epi Fog (volumetric, light shafts)", "Drifting fog that is thicker with distance and near the ground, with light shafts through it from a light you place"),
-            Effect("EpiGI", "Epi GI (light bounce, Adreno-friendly)", "Cheap colour bleeding at quarter resolution, averaged over frames. All of these turn on Depth capture by themselves; they do nothing if the game's depth can't be captured"))),
+            Effect("EpiAO", "Ambient occlusion", "Soft contact shading in creases and under objects, from the game's own depth"),
+            Effect("EpiGI", "Global illumination", "Colour bounce: surfaces pick up the colour of the light around them, and shaded places are lit by brighter surroundings"),
+            Effect("EpiHaze", "Atmospheric haze", "Distant scenery fades toward the colour of the air, with less colour and contrast; optional horizon glow on the sky"),
+            Effect("EpiFog", "Volumetric fog", "Drifting fog that is thicker with distance and near the ground, with light shafts through it. All depth effects turn on Depth capture by themselves and do nothing if the game's depth can't be captured"))),
         Group("Style", listOf(
             Effect("Cartoon", "Cartoon", "Draws dark outlines"),
             Effect("WinlatorCRT", "CRT: Winlator", "The CRT filter of Winlator Bionic: slight colour fringe and fine grid lines"))),

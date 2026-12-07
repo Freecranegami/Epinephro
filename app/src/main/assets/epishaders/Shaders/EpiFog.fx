@@ -9,68 +9,68 @@
 */
 
 uniform float3 FogColor < __UNIFORM_COLOR_FLOAT3
-	ui_label = "Fog colour [Epi Fog]";
+	ui_label = "Fog colour [Fog]";
 > = float3(0.70, 0.74, 0.80);
 
 uniform float3 LightColor < __UNIFORM_COLOR_FLOAT3
-	ui_label = "Light colour [Epi Fog]";
+	ui_label = "Light colour [Fog]";
 > = float3(1.0, 0.86, 0.62);
 
 uniform float Density < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Fog amount [Epi Fog]";
+	ui_label = "Fog amount [Fog]";
 > = 0.45;
 
 uniform float Start < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 0.9;
-	ui_label = "Starts at (share of the view distance) [Epi Fog]";
+	ui_label = "Starts at (share of the view distance) [Fog]";
 > = 0.15;
 
 uniform float Ground < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Thicker near the ground [Epi Fog]";
+	ui_label = "Thicker near the ground [Fog]";
 	ui_tooltip = "Makes the fog denser toward the bottom of the screen, like mist lying on the ground.";
 > = 0.4;
 
 uniform float Drift < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Patchiness and drift [Epi Fog]";
+	ui_label = "Patchiness and drift [Fog]";
 	ui_tooltip = "How much the fog varies in thickness, and moves slowly. 0 is even fog.";
 > = 0.35;
 
 uniform float Shafts < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 2.0;
-	ui_label = "Light shaft strength [Epi Fog]";
+	ui_label = "Light shaft strength [Fog]";
 > = 0.8;
 
 uniform int LightMode <
 	ui_type = "combo";
 	ui_items = "Automatic (brightest sky)\0Manual (sliders below)\0";
-	ui_label = "Light position [Epi Fog]";
+	ui_label = "Light position [Fog]";
 	ui_tooltip = "Automatic looks for the brightest open sky in the picture (the sun or a bright patch) and follows it smoothly. If there is none on screen, the shafts fade out.";
 > = 0;
 
 uniform float SunX < __UNIFORM_SLIDER_FLOAT1
 	ui_min = -1.0; ui_max = 2.0;
-	ui_label = "Light position, across [Epi Fog]";
+	ui_label = "Light position, across [Fog]";
 	ui_tooltip = "Where the light sits on screen (0 left, 1 right). Outside 0 to 1 puts it off screen.";
 > = 0.7;
 
 uniform float SunY < __UNIFORM_SLIDER_FLOAT1
 	ui_min = -1.0; ui_max = 1.5;
-	ui_label = "Light position, down [Epi Fog]";
+	ui_label = "Light position, down [Fog]";
 	ui_tooltip = "0 is the top of the screen, 1 the bottom. Negative puts the light above the screen.";
 > = -0.15;
 
 uniform float FarNear < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 100.0; ui_max = 100000.0;
-	ui_label = "Far / near ratio [Epi Fog]";
+	ui_label = "Far / near ratio [Fog]";
 > = 3000.0;
 
 uniform int DepthMode <
 	ui_type = "combo";
 	ui_items = "Automatic\0Normal\0Reversed\0";
-	ui_label = "Depth direction [Epi Fog]";
+	ui_label = "Depth direction [Fog]";
 > = 0;
 
 uniform float4 depthinfo < source = "depthinfo"; >;

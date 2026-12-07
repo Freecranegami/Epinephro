@@ -9,46 +9,46 @@
 */
 
 uniform float3 HazeColor < __UNIFORM_COLOR_FLOAT3
-	ui_label = "Air colour [Epi Haze]";
+	ui_label = "Air colour [Haze]";
 > = float3(0.62, 0.72, 0.86);
 
 uniform float Density < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Amount [Epi Haze]";
+	ui_label = "Amount [Haze]";
 > = 0.55;
 
 uniform float Start < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 0.95;
-	ui_label = "Starts at (share of the view distance) [Epi Haze]";
+	ui_label = "Starts at (share of the view distance) [Haze]";
 	ui_tooltip = "Haze begins this far along the log distance scale. Higher: only the far scenery is hazy.";
 > = 0.35;
 
 uniform float Curve < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.5; ui_max = 4.0;
-	ui_label = "Thickness curve [Epi Haze]";
+	ui_label = "Thickness curve [Haze]";
 	ui_tooltip = "Higher: haze stays thin for longer and thickens quickly near the far end.";
 > = 1.6;
 
 uniform float Desaturate < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Colour loss with distance [Epi Haze]";
+	ui_label = "Colour loss with distance [Haze]";
 > = 0.4;
 
 uniform float SkyGlow < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
-	ui_label = "Horizon glow on the sky [Epi Haze]";
+	ui_label = "Horizon glow on the sky [Haze]";
 	ui_tooltip = "Blends the sky toward the air colour near the horizon (the lower part of the screen).";
 > = 0.3;
 
 uniform float FarNear < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 100.0; ui_max = 100000.0;
-	ui_label = "Far / near ratio [Epi Haze]";
+	ui_label = "Far / near ratio [Haze]";
 > = 3000.0;
 
 uniform int DepthMode <
 	ui_type = "combo";
 	ui_items = "Automatic\0Normal\0Reversed\0";
-	ui_label = "Depth direction [Epi Haze]";
+	ui_label = "Depth direction [Haze]";
 > = 0;
 
 uniform float4 depthinfo < source = "depthinfo"; >;
