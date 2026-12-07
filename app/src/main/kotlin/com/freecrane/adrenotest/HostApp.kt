@@ -118,7 +118,7 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
         life("resumed", activity)
         if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) Tweaks.applyWindow(activity)
         if (activity is GuestActivity || activity is GuestNativeActivity || activity.javaClass.classLoader is GuestLoader) PadOverlay.attach(activity)
-        if (activity.javaClass.classLoader is GuestLoader) PerfOverlay.attach(activity)
+        if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) PerfOverlay.attach(activity)
         if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) Recorder.attach(activity)
         if ((activity.javaClass.classLoader !is GuestLoader && !legacy(activity)) || watched.contains(activity)) return
         watched.add(activity)
