@@ -533,6 +533,13 @@ class MainActivity : Activity() {
                    else "Depth capture OFF (stays on while a depth effect is enabled). Applies the next time the game starts."
     }
 
+    private fun toggleDepthHalf(out: TextView) {
+        val on = !Tweaks.depthHalf(this)
+        Tweaks.setDepthHalf(this, on)
+        out.text = if (on) "Half-size depth ON: the depth copy is a quarter of the data (less memory traffic, good for weaker GPUs such as Adreno 6xx). Depth edges are coarser, so AO and GI are slightly softer at object edges. Falls back to full size if the GPU cannot shrink depth. Applies the next time the game starts."
+                   else "Half-size depth OFF: full-size depth copy. Applies the next time the game starts."
+    }
+
     private fun toggleKgslTrace(out: TextView) {
         val on = !Tweaks.kgslTrace(this)
         Tweaks.setKgslTrace(this, on)
@@ -1256,6 +1263,7 @@ class MainActivity : Activity() {
         toggle(b, "Focus guard", "Keeps the game running when the notification shade opens", { FocusGuard.enabled(this) }) { toggleFocusGuard(outView) }
         toggle(b, "Light mode", "No diagnostics, best performance. Turn it OFF to record a Guest log for a bug report", { Tweaks.light(this) }) { toggleLight(outView) }
         toggle(b, "Depth capture", "Lets effects use the game's depth (Epi AO). Experimental, off by default", { Tweaks.depthCap(this) }) { toggleDepthCap(outView) }
+        toggle(b, "Depth capture: half size", "Copy the depth at half size to save memory bandwidth. Try it if frame times suffer", { Tweaks.depthHalf(this) }) { toggleDepthHalf(outView) }
         toggle(b, "Depth buffer diagnostic", "Logs whether screen-space effects could use this game's depth. Play 2 minutes, then send the Guest log", { Tweaks.depthDiag(this) }) { toggleDepthDiag(outView) }
         toggle(b, ad("GPU command trace (experimental)"), "Records what the GPU driver asks the kernel to do, to compare Turnip with the Qualcomm driver. Needs Light mode OFF", { Tweaks.kgslTrace(this) }) { toggleKgslTrace(outView) }
     }

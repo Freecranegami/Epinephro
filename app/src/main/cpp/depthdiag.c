@@ -17,11 +17,12 @@
 #define TAG "vkshim"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
-static int g_cap = -1, g_diag = -1;
+static int g_cap = -1, g_diag = -1, g_half = 0, g_cp_half = 0;
 int vkshim_dd_on(void) {
     if (g_diag < 0) {
         const char *e = getenv("LAS_DEPTHDIAG"), *c = getenv("LAS_DEPTHCAP");
         g_diag = (e && e[0] == '1') ? 1 : 0; g_cap = (c && c[0] == '1') ? 1 : 0;
+        { const char *hh = getenv("LAS_DEPTHHALF"); g_half = (hh && hh[0] == '1'); }
         if (g_diag) LOGI("depthdiag: on");
         if (g_cap) LOGI("depthcap: on (the scene's depth is kept and copied for EpiShaders)");
     }
@@ -398,6 +399,19 @@ static int fmt_ok(VkDevice dev, uint32_t fmt, VkFormatFeatureFlags need) {
     return r;
 }
 
+// can the format be blitted both ways (needed to shrink the depth while copying it)?
+static int blit_ok(VkDevice dev, uint32_t fmt) {
+    static uint32_t seen; static int ok = -1;
+    if (ok >= 0 && seen == fmt) return ok;
+    VkPhysicalDevice ph = vkshim_phys_of(dev);
+    PFN_vkGetPhysicalDeviceFormatProperties gfp = (PFN_vkGetPhysicalDeviceFormatProperties)vkshim_real_proc("vkGetPhysicalDeviceFormatProperties");
+    ok = 0; seen = fmt;
+    if (ph && gfp) { VkFormatProperties fp; gfp(ph, (VkFormat)fmt, &fp);
+        VkFormatFeatureFlags need = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+        ok = (fp.optimalTilingFeatures & need) == need; }
+    return ok;
+}
+
 // vkCreateImage, before: the scene depth must be readable and copyable. Returns the info to pass on.
 long vkshim_cap_image(long dev, long info) {
     if (!cap_on() || !info) return info;
@@ -485,7 +499,8 @@ static int cap_make(uint32_t fmt, uint32_t w, uint32_t h) {
     if (!fmt_ok(g_dev, fmt, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT)) { g_cap_dead = 1; LOGI("depthcap: off, this GPU cannot sample depth format %u", fmt); return 0; }
     VkImageCreateInfo ci; memset(&ci, 0, sizeof ci);
     ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO; ci.imageType = VK_IMAGE_TYPE_2D; ci.format = (VkFormat)fmt;
-    ci.extent.width = w; ci.extent.height = h; ci.extent.depth = 1; ci.mipLevels = 1; ci.arrayLayers = 1; ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    int half = g_half && blit_ok(g_dev, fmt);
+    ci.extent.width = half ? (w + 1) / 2 : w; ci.extent.height = half ? (h + 1) / 2 : h; ci.extent.depth = 1; ci.mipLevels = 1; ci.arrayLayers = 1; ci.samples = VK_SAMPLE_COUNT_1_BIT;
     ci.tiling = VK_IMAGE_TILING_OPTIMAL; ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImage im = 0; VkDeviceMemory mem = 0; VkImageView vw = 0;
@@ -503,9 +518,9 @@ static int cap_make(uint32_t fmt, uint32_t w, uint32_t h) {
     vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; vi.subresourceRange.levelCount = 1; vi.subresourceRange.layerCount = 1;
     if (vkCreateImageView(g_dev, &vi, NULL, &vw) != VK_SUCCESS) { g_cap_dead = 1; LOGI("depthcap: off, no view of the depth copy"); return 0; }
     // an earlier copy (the game changed its depth size) is left alone: command buffers still in flight may use it
-    g_cp.img = im; g_cp.mem = mem; g_cp.view = vw; g_cp.fmt = fmt; g_cp.w = w; g_cp.h = h; g_cap_made++;
+    g_cp.img = im; g_cp.mem = mem; g_cp.view = vw; g_cp.fmt = fmt; g_cp.w = w; g_cp.h = h; g_cp_half = half; g_cap_made++;
     __atomic_add_fetch(&g_gen, 1, __ATOMIC_RELEASE);
-    LOGI("depthcap: depth copy made, %ux%u, format %s", w, h, fmt_name(fmt));
+    LOGI("depthcap: depth copy made, %ux%u%s, format %s", w, h, half ? " (kept at half size)" : "", fmt_name(fmt));
     return 1;
 }
 
@@ -517,8 +532,8 @@ void vkshim_cap_after(long cmd) {
     uint32_t fin = tcopy.fin;
     if (!(fin == 1 || fin == 3 || fin == 4 || fin == 5)) return;           // layouts we know how to leave the image in
     if (!cap_make(tcopy.fmt, tcopy.w, tcopy.h)) return;
-    PF(PFN_vkCmdPipelineBarrier, vkCmdPipelineBarrier); PF(PFN_vkCmdCopyImage, vkCmdCopyImage);
-    if (!vkCmdPipelineBarrier || !vkCmdCopyImage) return;
+    PF(PFN_vkCmdPipelineBarrier, vkCmdPipelineBarrier); PF(PFN_vkCmdCopyImage, vkCmdCopyImage); PF(PFN_vkCmdBlitImage, vkCmdBlitImage);
+    if (!vkCmdPipelineBarrier || !vkCmdCopyImage || (g_cp_half && !vkCmdBlitImage)) return;
     VkImageAspectFlags both = (tcopy.fmt == 128 || tcopy.fmt == 129 || tcopy.fmt == 130) ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) : VK_IMAGE_ASPECT_DEPTH_BIT;
     VkImageMemoryBarrier b[2]; memset(b, 0, sizeof b);
     for (int i = 0; i < 2; i++) { b[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER; b[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -531,6 +546,13 @@ void vkshim_cap_after(long cmd) {
     VkImageCopy rg; memset(&rg, 0, sizeof rg);
     rg.srcSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; rg.srcSubresource.layerCount = 1;
     rg.dstSubresource = rg.srcSubresource; rg.extent.width = tcopy.w; rg.extent.height = tcopy.h; rg.extent.depth = 1;
+    if (g_cp_half) {
+        VkImageBlit bl; memset(&bl, 0, sizeof bl);
+        bl.srcSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; bl.srcSubresource.layerCount = 1; bl.dstSubresource = bl.srcSubresource;
+        bl.srcOffsets[1].x = (int32_t)tcopy.w; bl.srcOffsets[1].y = (int32_t)tcopy.h; bl.srcOffsets[1].z = 1;
+        bl.dstOffsets[1].x = (int32_t)((tcopy.w + 1) / 2); bl.dstOffsets[1].y = (int32_t)((tcopy.h + 1) / 2); bl.dstOffsets[1].z = 1;
+        vkCmdBlitImage((VkCommandBuffer)cmd, (VkImage)tcopy.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_cp.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_NEAREST);
+    } else
     vkCmdCopyImage((VkCommandBuffer)cmd, (VkImage)tcopy.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_cp.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &rg);
     b[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; b[0].newLayout = (VkImageLayout)fin;
     b[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; b[0].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
@@ -546,6 +568,6 @@ unsigned vkshim_cap_state(uint64_t *view, float *info) {
     // the view stays bound while it exists (rebinding is costly); "fresh" says whether this frame's scene was copied recently
     int fresh = cap_on() && g_cp.view && g_frameno - g_copyframe < 6;
     *view = (cap_on() && g_cp.view) ? (uint64_t)g_cp.view : 0;
-    info[0] = (float)g_lastclear; info[1] = 0.0f; info[2] = fresh ? 1.0f : 0.0f; info[3] = 0.0f;
+    info[0] = (float)g_lastclear; info[1] = 0.0f; info[2] = fresh ? 1.0f : 0.0f; info[3] = g_cp_half ? 2.0f : 1.0f;
     return g_gen;
 }

@@ -77,13 +77,14 @@ float PS_AO(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
 	if (depthinfo.z < 0.5) return 1.0;
 	float2 px = BUFFER_PIXEL_SIZE;
+	float DS = max(depthinfo.w, 1.0);                          // 2 when the captured depth is half size
 	float zc = DepthAt(uv);
 	if (zc > FarNear * 0.98) return 1.0;                      // sky
 	// the surface's slope in depth, per pixel, from the neighbours on its own side
-	float zl = DepthAt(uv - float2(2.0 * px.x, 0.0)), zr = DepthAt(uv + float2(2.0 * px.x, 0.0));
-	float zu = DepthAt(uv - float2(0.0, 2.0 * px.y)), zd = DepthAt(uv + float2(0.0, 2.0 * px.y));
-	float gx = (abs(zr - zc) < abs(zc - zl) ? (zr - zc) : (zc - zl)) * 0.5;
-	float gy = (abs(zd - zc) < abs(zc - zu) ? (zd - zc) : (zc - zu)) * 0.5;
+	float zl = DepthAt(uv - float2(2.0 * DS * px.x, 0.0)), zr = DepthAt(uv + float2(2.0 * DS * px.x, 0.0));
+	float zu = DepthAt(uv - float2(0.0, 2.0 * DS * px.y)), zd = DepthAt(uv + float2(0.0, 2.0 * DS * px.y));
+	float gx = (abs(zr - zc) < abs(zc - zl) ? (zr - zc) : (zc - zl)) * 0.5 / DS;
+	float gy = (abs(zd - zc) < abs(zc - zu) ? (zd - zc) : (zc - zu)) * 0.5 / DS;
 	float R = Radius * BUFFER_HEIGHT;
 	// a 3x3 repeating pattern of start angles: the 3x3 blur in the composite then cancels the pattern exactly, so nothing crawls
 	float2 cell = floor(vpos.xy) % 3.0;

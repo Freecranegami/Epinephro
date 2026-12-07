@@ -96,7 +96,7 @@ float3 PosAt(float2 uv, float z)
 // the surface normal at a pixel, from the nearer neighbour on each axis; faces the camera
 float3 NormalAt(float2 uv, float zc, float3 P, float step_)
 {
-	float2 px = BUFFER_PIXEL_SIZE * step_;
+	float2 px = BUFFER_PIXEL_SIZE * step_ * max(depthinfo.w, 1.0);
 	float zl = DepthAt(uv - float2(px.x, 0.0)), zr = DepthAt(uv + float2(px.x, 0.0));
 	float zu = DepthAt(uv - float2(0.0, px.y)), zd = DepthAt(uv + float2(0.0, px.y));
 	float3 dx = (abs(zr - zc) < abs(zc - zl)) ? PosAt(uv + float2(px.x, 0.0), zr) - P : P - PosAt(uv - float2(px.x, 0.0), zl);
