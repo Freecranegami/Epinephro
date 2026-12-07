@@ -97,7 +97,8 @@ float DistAt(float2 uv)
 float Gate(float dc, float dn)
 {
 	if (dn > 0.995) return SkyLight * 0.5;                              // open sky
-	return exp(-abs(dc - dn) * 25.0 / Range);
+	float x = abs(dc - dn) / (0.05 * Range);                            // flat for small differences (a tilted road), sharp for real edges
+	return exp(-x * x);
 }
 
 // the picture and its distance, boxed down to one texel per 16x16 pixels
@@ -159,7 +160,8 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		float2 pi = clamp(i0 + float2(k & 1, k >> 1), 0.0, float2(LW - 1, LH - 1));
 		float4 t = tex2Dlod(sAcc, float4((pi + 0.5) / float2(LW, LH), 0.0, 0.0));
 		float bil = ((k & 1) ? fr.x : 1.0 - fr.x) * ((k >> 1) ? fr.y : 1.0 - fr.y);
-		float w = bil * (0.05 + exp(-abs(dc - t.a) * 25.0 / Range));
+		float xx = abs(dc - t.a) / (0.05 * Range);
+		float w = bil * (0.03 + exp(-xx * xx));
 		sum += ToLinear(t.rgb) * w; wsum += w;
 	}
 	float3 B = sum / max(wsum, 1e-4);                                   // the light around this pixel
