@@ -529,8 +529,8 @@ class MainActivity : Activity() {
     private fun toggleDepthCap(out: TextView) {
         val on = !Tweaks.depthCap(this)
         Tweaks.setDepthCap(this, on)
-        out.text = if (on) "Depth capture ON: the layer keeps a copy of the game's scene depth for effects such as Epi AO. Costs some memory bandwidth; games with multisampled depth are not captured. It is also switched on by itself when Epi AO is enabled. Applies the next time the game starts."
-                   else "Depth capture OFF (stays on while Epi AO is enabled). Applies the next time the game starts."
+        out.text = if (on) "Depth capture ON: the layer keeps a copy of the game's scene depth for effects such as Epi AO. Costs some memory bandwidth; games with multisampled depth are not captured. It is also switched on by itself when Epi AO or Epi GI is enabled. Applies the next time the game starts."
+                   else "Depth capture OFF (stays on while Epi AO or Epi GI is enabled). Applies the next time the game starts."
     }
 
     private fun toggleKgslTrace(out: TextView) {

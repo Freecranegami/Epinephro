@@ -1,6 +1,6 @@
 // Host-side check that an EpiShaders effect compiles (same compiler call as the app uses). Build and run:
 //   g++ -std=c++17 -Iapp/src/main/cpp/epifx -Iapp/src/main/cpp/epifx/spirv tools/fxcheck/chk.cpp app/src/main/cpp/epifx/reshadefx/*.cpp -o chk
-//   ./chk app/src/main/assets/epishaders EpiHDR.fx [bake]
+//   ./chk app/src/main/assets/epishaders EpiAO.fx [bake]
 #include <string>
 #include <map>
 #include <memory>
