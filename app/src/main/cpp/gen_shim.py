@@ -243,7 +243,7 @@ lines.append("extern long vkshim_pc_create_info(long, long); extern void vkshim_
 lines.append("extern void vkshim_perf_present(void);")
 lines.append("extern void vkshim_vrs_instance(long, long); extern void vkshim_vrs_predevice(long, long); extern long vkshim_vrs_pre(long, long, long); extern void vkshim_vrs_post(void);")
 lines.append("extern int vkshim_sgsr_enabled(void);")
-lines.append("extern int vkshim_dd_on(void); extern void vkshim_dd_present(void); extern void vkshim_dd_draw(void); extern void vkshim_dd_end(void);")
+lines.append("extern int vkshim_dd_on(void); extern int vkshim_dd_diag(void); extern void vkshim_dd_present(void); extern void vkshim_dd_draw(void); extern void vkshim_dd_end(void);")
 lines.append("extern void vkshim_dd_image(long, long, long); extern void vkshim_dd_view(long, long, long); extern void vkshim_dd_rp(long, long, long, long);")
 lines.append("extern void vkshim_dd_fb(long, long, long); extern void vkshim_dd_begin(long, long); extern long vkshim_dd_begin_dyn(long);")
 lines.append("extern long vkshim_cap_image(long, long); extern long vkshim_cap_rp(long, long); extern void vkshim_cap_after(long);")
@@ -376,12 +376,18 @@ lines.append("};")
 KEEP = set(CAS_HOOK) | set(SPOOF) | set(PROC) | {"vkCreateGraphicsPipelines", "vkCreateComputePipelines", "vkCreatePipelineCache",
                                                  "vkDestroyPipelineCache", "vkCreateInstance"}
 DRS_ONLY = {"vkCreateQueryPool", "vkGetQueryPoolResults"}
+# the wrappers that depth capture itself needs (they feed vkshim_dd_* / vkshim_cap_*): kept in light mode while only the capture is on
+def _hooktext(h):
+    return h[1] if isinstance(h, tuple) else h
+CAPNEED = {n for d in (DIAGV, DIAGR, DIAGP, DIAGPOST) for n, h in d.items() if "vkshim_dd_" in _hooktext(h) or "vkshim_cap_" in _hooktext(h)}
 lines.append("static const unsigned char vkshim_pass[VKSHIM_COUNT] = {")
 for n in names:
     if n in KEEP or not (n in wrapped_set or n in HOOKV):
         v = 0
     elif n in DD_ONLY:
         v = 3
+    elif n in CAPNEED:
+        v = 4
     elif n in DRS_ONLY:
         v = 2
     else:
@@ -403,10 +409,10 @@ lines.append("    if (!real || !n) return real;")
 lines.append("    if (!strcmp(n, \"vkGetRefreshCycleDurationGOOGLE\")) return (void *)vkshim_gt_refresh;")
 lines.append("    if (!strcmp(n, \"vkGetPastPresentationTimingGOOGLE\")) return (void *)vkshim_gt_past;")
 lines.append("    static int light = -1, drs = -1, dd = 0;")
-lines.append("    if (light < 0) { dd = vkshim_dd_on(); light = vkshim_is_light() && !dd; drs = vkshim_drs_on(); }")
+lines.append("    if (light < 0) { dd = vkshim_dd_on(); light = vkshim_is_light() && !vkshim_dd_diag(); drs = vkshim_drs_on(); }")
 lines.append("    for (int i = 0; i < VKSHIM_COUNT; i++)")
 lines.append("        if (vkshim_wrap[i] && !strcmp(n, vkshim_names[i])) {")
-lines.append("            if (light && vkshim_pass[i] && !(vkshim_pass[i] == 2 && drs)) return real;   /* light mode: no wrapper in between */")
+lines.append("            if (light && vkshim_pass[i] && !(vkshim_pass[i] == 2 && drs) && !(vkshim_pass[i] >= 3 && dd)) return real;   /* light mode: no wrapper in between (depth capture alone keeps only its own) */")
 lines.append("            if (vkshim_pass[i] == 3 && !dd) return real;   /* only the depth diagnostic needs this one */")
 lines.append("            /* the system loader does not export every function (extensions, newer core ones); our wrapper would jump to")
 lines.append("             * nothing. Hand out the driver's own function for those. */")

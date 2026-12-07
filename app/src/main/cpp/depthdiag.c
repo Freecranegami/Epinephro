@@ -27,6 +27,7 @@ int vkshim_dd_on(void) {
     }
     return g_diag || g_cap;
 }
+int vkshim_dd_diag(void) { vkshim_dd_on(); return g_diag > 0; }
 static int cap_on(void) { vkshim_dd_on(); return g_cap > 0; }
 extern void *vkshim_real_proc(const char *);
 extern VkPhysicalDevice vkshim_phys_of(VkDevice);
