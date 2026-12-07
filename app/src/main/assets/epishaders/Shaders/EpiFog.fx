@@ -8,8 +8,15 @@
     behave alike in every game. Written for this app from classic radial-blur light scattering and exponential fog. No third-party code.
 */
 
+uniform int AirMode <
+	ui_type = "combo";
+	ui_items = "Automatic (from the sky)\0Custom colour\0";
+	ui_label = "Fog colour source [Fog]";
+	ui_tooltip = "Automatic takes the colour of the sky in view (or of the picture when there is none), slightly greyed.";
+> = 0;
+
 uniform float3 FogColor < __UNIFORM_COLOR_FLOAT3
-	ui_label = "Fog colour [Fog]";
+	ui_label = "Custom fog colour [Fog]";
 > = float3(0.70, 0.74, 0.80);
 
 uniform float3 LightColor < __UNIFORM_COLOR_FLOAT3
@@ -19,7 +26,7 @@ uniform float3 LightColor < __UNIFORM_COLOR_FLOAT3
 uniform float Density < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
 	ui_label = "Fog amount [Fog]";
-> = 0.45;
+> = 0.35;
 
 uniform float Start < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 0.9;
@@ -99,12 +106,54 @@ float VNoise(float2 p)
 	return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
 }
 
+float Lum(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float LinZ(float d)
 {
 	bool rev = (DepthMode == 2) || (DepthMode == 0 && depthinfo.x > 0.5);
 	float F = FarNear;
 	return rev ? F / (d * (F - 1.0) + 1.0) : F / (F - d * (F - 1.0));
 }
+
+// What this scene looks like right now: the nearest and farthest distances in view (log scale) and the colour of the sky (or, with no sky, of
+// the whole picture). Read from a coarse grid by one tiny pass and smoothed over time, so the effect needs no per-game distance settings.
+texture EpiFogStatCur  { Width = 2; Height = 1; Format = RGBA16F; };
+texture EpiFogStatAcc  { Width = 2; Height = 1; Format = RGBA16F; };
+texture EpiFogStatPrev { Width = 2; Height = 1; Format = RGBA16F; };
+sampler sStatCur  { Texture = EpiFogStatCur;  MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sStatAcc  { Texture = EpiFogStatAcc;  MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sStatPrev { Texture = EpiFogStatPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+
+float4 PS_Stat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	if (depthinfo.z < 0.5) return float4(0.0, log2(FarNear), 0.0, 0.5);
+	float lo = 1e9, hi = -1e9, skyN = 0.0, sceneN = 0.0;
+	float3 skyC = 0.0, sceneC = 0.0;
+	[loop] for (int y = 0; y < 9; y++)
+	{
+		[loop] for (int x = 0; x < 16; x++)
+		{
+			float2 q = (float2(x, y) + 0.5) / float2(16.0, 9.0);
+			float z = LinZ(tex2Dlod(sDepth, float4(q, 0.0, 0.0)).r);
+			float3 col = ToLinear(tex2Dlod(ReShade::BackBuffer, float4(q, 0.0, 0.0)).rgb);
+			if (z > FarNear * 0.98) { skyN += 1.0; skyC += col; }
+			else { float lz = log2(max(z, 1.0)); lo = min(lo, lz); hi = max(hi, lz); sceneN += 1.0; sceneC += col; }
+		}
+	}
+	if (sceneN < 1.0) { lo = 0.0; hi = log2(FarNear); }
+	hi = max(hi, lo + 1.5);
+	if (vpos.x < 1.0) return float4(lo, hi, skyN, 1.0);
+	float3 air = (skyN >= 4.0) ? skyC / skyN : (sceneN > 0.0 ? sceneC / sceneN : float3(0.5, 0.5, 0.5));
+	return float4(air, 1.0);
+}
+float4 PS_StatBlend(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float4 cur = tex2D(sStatCur, uv);
+	float4 prev = tex2D(sStatPrev, uv);
+	float k = (prev.a < 0.9) ? 1.0 : 0.06;
+	return float4(lerp(prev.rgb, cur.rgb, k), 1.0);
+}
+float4 PS_StatKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2D(sStatAcc, uv); }
+
 float OpenSky(float2 uv)
 {
 	float z = LinZ(tex2Dlod(sDepth, float4(uv, 0.0, 0.0)).r);
@@ -174,7 +223,9 @@ float3 PS_Fog(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float2 px = BUFFER_PIXEL_SIZE;
 	float z = LinZ(tex2Dlod(sDepth, float4(uv, 0.0, 0.0)).r);
 	bool sky = z > FarNear * 0.98;
-	float nd = sky ? 1.0 : saturate(log2(max(z, 1.0)) / log2(FarNear));
+	float4 rg = tex2Dlod(sStatAcc, float4(0.25, 0.5, 0.0, 0.0));
+	float3 skyc = tex2Dlod(sStatAcc, float4(0.75, 0.5, 0.0, 0.0)).rgb;
+	float nd = sky ? 1.0 : saturate((log2(max(z, 1.0)) - rg.x) / max(rg.y - rg.x, 1.0));      // 0 = the nearest thing in view, 1 = the farthest
 	float t = saturate((nd - Start) / max(1.0 - Start, 0.01));
 	float n = VNoise(uv * float2(5.0 * BUFFER_WIDTH * BUFFER_RCP_HEIGHT, 5.0) + float2(timer * 0.00004, timer * 0.00002) + nd * 3.0);
 	float patch = lerp(1.0, 0.35 + 1.3 * n, Drift);
@@ -191,7 +242,7 @@ float3 PS_Fog(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	}
 	sh /= wsum;
 	float3 lin = ToLinear(c);
-	float3 fogc = ToLinear(FogColor);
+	float3 fogc = (AirMode == 0) ? lerp(Lum(skyc).xxx, skyc, 0.7) : ToLinear(FogColor);
 	float3 lit = ToLinear(LightColor);
 	// the light sits in the fog: shafts need fog to show up in, and are brightest where there is a lot of it
 	float3 scatter = lit * sh * Shafts * (0.15 + fog) * Density * 2.2 * (sky ? 0.5 : 1.0);
@@ -202,6 +253,9 @@ float3 PS_Fog(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 
 technique EpiFog
 {
+	pass Stat      { VertexShader = PostProcessVS; PixelShader = PS_Stat; RenderTarget = EpiFogStatCur; }
+	pass StatBlend { VertexShader = PostProcessVS; PixelShader = PS_StatBlend; RenderTarget = EpiFogStatAcc; }
+	pass StatKeep  { VertexShader = PostProcessVS; PixelShader = PS_StatKeep; RenderTarget = EpiFogStatPrev; }
 	pass SunFind  { VertexShader = PostProcessVS; PixelShader = PS_SunFind; RenderTarget = EpiFogSunCur; }
 	pass SunBlend { VertexShader = PostProcessVS; PixelShader = PS_SunBlend; RenderTarget = EpiFogSunAcc; }
 	pass SunKeep  { VertexShader = PostProcessVS; PixelShader = PS_SunKeep; RenderTarget = EpiFogSunPrev; }
