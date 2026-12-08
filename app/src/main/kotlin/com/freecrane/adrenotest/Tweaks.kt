@@ -15,7 +15,6 @@ object Tweaks {
     fun depthCap(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("depth_cap", false) || Epi.needsDepth(ctx)
     fun depthHalf(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("depth_half", false)
     fun setDepthHalf(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("depth_half", on).commit() }
-    fun depthDiag(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("depth_diag", false)
     // HDR10 output: a game that outputs HDR itself is passed through untouched; any other game's SDR picture is expanded to HDR10 (brighter highlights,
     // wider colours) by one light pass, on an HDR screen.
     fun hdr(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("hdr10", false)
@@ -45,7 +44,6 @@ object Tweaks {
     fun kgslTrace(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("kgsl_trace", false)
     fun setKgslTrace(ctx: Context, on: Boolean) = Prefs.get(ctx).edit().putBoolean("kgsl_trace", on).apply()
     fun setDepthCap(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("depth_cap", on).commit() }
-    fun setDepthDiag(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("depth_diag", on).commit() }
 
     // Turnip (open-source Mesa driver) settings, handed over as environment variables before the driver loads.
     // Render mode: 0 = the driver decides, 1 = GMEM (tiled, on-chip memory), 2 = sysmem (direct, no tiling).
@@ -150,8 +148,21 @@ object Tweaks {
     // Stubs for Google services and the game's startup providers (on by default; turn off if a game behaves worse with them)
     fun stubs(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("gstubs", true)
     fun setStubs(ctx: Context, v: Boolean) { Prefs.get(ctx).edit().putBoolean("gstubs", v).commit() }
-    // The game's own files, cache, databases, preferences and external folders (off by default = this app's folders, as before)
-    fun gpaths(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("gpaths", false)
+    // The game's own files, cache, databases, preferences and external folders (on by default; games set up before this default changed keep what they had, see migrateStorageDefault)
+    // The default flipped to "on": every game that already exists keeps the setting it effectively had, once.
+    fun migrateStorageDefault(ctx: Context) {
+        try {
+            val base = ctx.getSharedPreferences("las", Context.MODE_PRIVATE)
+            if (base.getBoolean("gpaths_default_migrated", false)) return
+            val cur = base.getBoolean("gpaths", false)
+            java.io.File(ctx.filesDir, "guests").listFiles()?.filter { it.isDirectory }?.forEach {
+                val g = Prefs.gameOnly(ctx, it.name)
+                if (!g.contains("gpaths")) g.edit().putBoolean("gpaths", cur).commit()
+            }
+            base.edit().putBoolean("gpaths_default_migrated", true).commit()
+        } catch (_: Throwable) { }
+    }
+    fun gpaths(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("gpaths", true)
     fun setGpaths(ctx: Context, v: Boolean) { Prefs.get(ctx).edit().putBoolean("gpaths", v).commit() }
     fun pace(ctx: Context): Int = Prefs.get(ctx).getInt("pace_fps", 0)
     fun setPace(ctx: Context, v: Int) { Prefs.get(ctx).edit().putInt("pace_fps", v).commit() }
@@ -262,7 +273,7 @@ object Tweaks {
                 Os.setenv("LAS_HDR_PEAK", peak.toString(), true)
                 Os.setenv("LAS_HDR_BOOST", hdrBoost(ctx).toString(), true)
             }
-            Os.setenv("LAS_DEPTHDIAG", if (depthDiag(ctx)) "1" else "0", true)
+            Os.setenv("LAS_DEPTHDIAG", "0", true)
             Os.setenv("LAS_DEPTHCAP", if (depthCap(ctx)) "1" else "0", true)
             Os.setenv("LAS_DEPTHHALF", if (depthHalf(ctx)) "1" else "0", true)
             if (kgslTrace(ctx) && !l) {
@@ -294,7 +305,7 @@ object Tweaks {
             } else Os.setenv("LAS_PCACHE", "0", true)
             Os.setenv("LAS_PRIO", if (sustained(ctx)) "1" else "0", true)
             Epi.apply(ctx)
-            Log.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth diagnostic ${if (depthDiag(ctx)) "on" else "off"}; depth capture ${if (depthCap(ctx)) (if (depthHalf(ctx)) "on (half size)" else "on") else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
+            Log.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth capture ${if (depthCap(ctx)) (if (depthHalf(ctx)) "on (half size)" else "on") else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
         } catch (t: Throwable) {
             Log.w("GuestHost", "tweaks failed: $t")
         }

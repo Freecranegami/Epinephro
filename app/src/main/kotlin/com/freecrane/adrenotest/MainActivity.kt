@@ -519,13 +519,6 @@ class MainActivity : Activity() {
                    else "Light mode OFF: full diagnostics and Guest log, slightly more CPU use. Applies the next time the game starts."
     }
 
-    private fun toggleDepthDiag(out: TextView) {
-        val on = !Tweaks.depthDiag(this)
-        Tweaks.setDepthDiag(this, on)
-        out.text = if (on) "Depth buffer diagnostic ON: play the game for about 2 minutes, then send the Guest log (lines starting with depthdiag:). It changes nothing in the game. Works with Light mode on or off. Applies the next time the game starts."
-                   else "Depth buffer diagnostic OFF. Applies the next time the game starts."
-    }
-
     private fun toggleDepthCap(out: TextView) {
         val on = !Tweaks.depthCap(this)
         Tweaks.setDepthCap(this, on)
@@ -1047,7 +1040,7 @@ class MainActivity : Activity() {
         header(b, "Graphics")
         val rw = Tweaks.resW(this); val rh = Tweaks.resH(this)
         action(b, "Resolution", if (rw > 0 && rh > 0) "$rw x $rh" else "Native") { chooseResolution(outView) }
-        action(b, "Upscaler (SGSR / FSR)", Tweaks.upscalers[Tweaks.upscaler(this)].substringBefore(" (")) { chooseUpscaler(outView) }
+        action(b, "Upscaler", Tweaks.upscalers[Tweaks.upscaler(this)].substringBefore(" (")) { chooseUpscaler(outView) }
         if (Prefs.scope == null) action(b, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         action(b, "EGSR look", "Natural, Crisp (FSR 1 sharpness) or Punchy") { chooseEpiSr2Look(outView) }
         action(b, "EGSR tuning", "boost, limit, edge, compare split") { chooseEpiSr2(outView) }
@@ -1264,7 +1257,6 @@ class MainActivity : Activity() {
         toggle(b, "Light mode", "No diagnostics, best performance. Turn it OFF to record a Guest log for a bug report", { Tweaks.light(this) }) { toggleLight(outView) }
         toggle(b, "Depth capture", "Lets effects use the game's depth (Epi AO). Experimental, off by default", { Tweaks.depthCap(this) }) { toggleDepthCap(outView) }
         toggle(b, "Depth capture: half size", "Copy the depth at half size to save memory bandwidth. Try it if frame times suffer", { Tweaks.depthHalf(this) }) { toggleDepthHalf(outView) }
-        toggle(b, "Depth buffer diagnostic", "Logs whether screen-space effects could use this game's depth. Play 2 minutes, then send the Guest log", { Tweaks.depthDiag(this) }) { toggleDepthDiag(outView) }
         toggle(b, ad("GPU command trace (experimental)"), "Records what the GPU driver asks the kernel to do, to compare Turnip with the Qualcomm driver. Needs Light mode OFF", { Tweaks.kgslTrace(this) }) { toggleKgslTrace(outView) }
     }
 
@@ -1907,6 +1899,7 @@ class MainActivity : Activity() {
         setTheme(Theme.styleRes())          // dialogs, edit fields and the like follow the dark or light mode
         super.onCreate(savedInstanceState)
         prepareLogFolder()
+        Tweaks.migrateStorageDefault(this)
         try { actionBar?.hide() } catch (t: Throwable) { }
         window.statusBarColor = cBar
         window.navigationBarColor = cBg
