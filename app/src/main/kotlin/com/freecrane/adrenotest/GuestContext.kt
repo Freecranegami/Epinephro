@@ -126,11 +126,11 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
     }
     override fun startActivity(intent: android.content.Intent) {
         if (GuestPm.blocksPlay(intent)) return
-        super.startActivity(intent)
+        super.startActivity(DrawOver.fix(this, intent))
     }
     override fun startActivity(intent: android.content.Intent, options: android.os.Bundle?) {
         if (GuestPm.blocksPlay(intent)) return
-        super.startActivity(intent, options)
+        super.startActivity(DrawOver.fix(this, intent), options)
     }
 
     // Some system services identify the caller by the package name of the context they were made

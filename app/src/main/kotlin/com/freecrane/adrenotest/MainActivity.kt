@@ -1285,6 +1285,7 @@ class MainActivity : Activity() {
             { Tweaks.fsrHalf(this) }) { Tweaks.setFsrHalf(this, !Tweaks.fsrHalf(this)); outView.text = "FSR half precision ${if (Tweaks.fsrHalf(this)) "ON" else "OFF"}. Applies the next time the game starts."; refreshPage() }
         toggle(b, "Performance overlay", "FusionHUD: FPS with a frame-time graph and 1% / 0.01% lows, GPU and CPU load and temperature, memory, battery and power. Tap to change its size, drag to move, long-press to lock.",
             { PerfOverlay.enabled(this) }) { PerfOverlay.setEnabled(this, !PerfOverlay.enabled(this)); outView.text = "Performance overlay ${if (PerfOverlay.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts."; refreshPage() }
+        action(b, "Display over other apps", if (DrawOver.allowed(this)) "Allowed: games can float windows above other apps" else "Not allowed: tap to allow (some games need it)") { try { startActivity(DrawOver.settings(this)) } catch (_: Throwable) { } }
         action(b, "Overlay size", PerfOverlay.sizes.firstOrNull { it.first == PerfOverlay.size(this) }?.second ?: "Pill") { choosePerfMode() }
         addCaches(b)
     }
@@ -1737,6 +1738,16 @@ class MainActivity : Activity() {
 
     private fun playGame(pkg: String) {
         if (busy) { outView.text = "Busy, wait for the current task to finish"; return }
+        // a game that floats windows above other apps needs this app to have that permission; asked once per game
+        if (DrawOver.wanted(this, pkg) && !DrawOver.allowed(this) && !Prefs.gameOnly(this, pkg).getBoolean("draw_over_asked", false)) {
+            Prefs.gameOnly(this, pkg).edit().putBoolean("draw_over_asked", true).commit()
+            MaterialAlertDialogBuilder(this).setTitle("Display over other apps")
+                .setMessage("This game floats windows above other apps (a floating button or toolbar, for example). That only works if Epinephro is allowed to display over other apps. Allow it now? You can also change this later under Settings.")
+                .setPositiveButton("Allow") { _, _ -> try { startActivity(DrawOver.settings(this)) } catch (_: Throwable) { outView.text = "Couldn't open the settings page." }; outView.text = "After allowing it, press Play again." }
+                .setNegativeButton("Not now") { _, _ -> chooseMode(pkg) }
+                .show()
+            return
+        }
         chooseMode(pkg)
     }
 
