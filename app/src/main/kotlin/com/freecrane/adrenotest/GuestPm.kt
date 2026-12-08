@@ -49,6 +49,8 @@ object GuestPm {
     // game. Android keeps ONE static cache of application-info answers shared by all of them, so a single lookup of
     // the game's package through a package manager that was not hooked (which says "not found") is remembered for
     // everyone, including the game's own libraries. Hook them all and drop whatever the cache already holds.
+    private var cacheCleared = false
+
     @Synchronized
     fun installGlobal(host: android.content.Context, g: GuestRuntime.Guest) {
         try {
@@ -63,6 +65,8 @@ object GuestPm {
                 Log.i(TAG, "package manager hook installed for every package manager of this process")
             }
         } catch (t: Throwable) { Log.w(TAG, "global package manager hook failed: $t") }
+        if (cacheCleared) return
+        cacheCleared = true                                   // once per process: repeated refreshes are what upsets Android 13's property cache
         try {
             val c = Class.forName("android.app.ApplicationPackageManager")
             c.getDeclaredMethod("invalidateApplicationInfoCache").also { it.isAccessible = true }.invoke(null)

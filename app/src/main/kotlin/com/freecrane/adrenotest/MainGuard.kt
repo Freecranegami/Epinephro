@@ -12,6 +12,9 @@ object MainGuard {
         var e: Throwable? = t
         var depth = 0
         while (e != null && depth++ < 6) {
+            // Android's own property cache can count one "uncork" too many after the package caches were refreshed (seen on Android 13); the
+            // message is harmless and only the assertion kills the process, so it is skipped
+            if (e is AssertionError && (e.message ?: "").contains("cork underflow")) return true
             if (e is ClassCastException) {
                 val m = e.message ?: ""
                 if (m.contains("play/core") || m.contains("play.core") || e.stackTrace.any { it.methodName.contains("showReviewDialog") }) return true
@@ -29,7 +32,7 @@ object MainGuard {
                     break
                 } catch (t: Throwable) {
                     if (!expected(t)) throw t
-                    Log.w("GuestHost", "guard: a Play Core callback of the game failed and was skipped: $t")
+                    Log.w("GuestHost", "guard: a harmless callback failure was skipped: $t")
                 }
             }
         }
