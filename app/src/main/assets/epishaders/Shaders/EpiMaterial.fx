@@ -63,11 +63,17 @@ uniform float Texture < __UNIFORM_SLIDER_FLOAT1
 	ui_tooltip = "Paints texture that the game does not have onto the materials it recognised: wood grain and grit, stone and ground grit, skin pores, leaf texture, and faint fingerprints and smudges on metal. The texture follows the scene's movement; it fades while the camera moves fast.";
 > = 0.6;
 
+uniform float GlassAmt < __UNIFORM_SLIDER_FLOAT1
+	ui_min = 0.0; ui_max = 1.0;
+	ui_label = "Glass [Realism]";
+	ui_tooltip = "Recognises smooth, clear-looking panes (windows, visors, bottles, screens in the world) and gives them a cool tint, a moving reflection streak and bright sparkles on their edges. Recognition is by smoothness, brightness and cool tone, so it can pick up some other smooth surfaces; lower it or use the Material view if it does.";
+> = 0.5;
+
 uniform int ShowMaterials <
 	ui_type = "combo";
 	ui_items = "Off\0Show materials\0Split: left is the original\0";
 	ui_label = "Material view [Realism]";
-	ui_tooltip = "Colours what the effect recognised: pink skin, green foliage, orange rough, cyan glossy. Send a screenshot if it is wrong.";
+	ui_tooltip = "Colours what the effect recognised: pink skin, green foliage, orange rough, cyan glossy, blue glass. Send a screenshot if it is wrong.";
 > = 0;
 
 uniform float FieldOfView < __UNIFORM_SLIDER_FLOAT1
@@ -94,6 +100,7 @@ texture EpiMatCur  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Forma
 texture EpiMatAcc  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatGain { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
+texture EpiMatGlass    { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = R8; };
 texture EpiMatLuma     { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatLumaPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatOri      { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
@@ -105,6 +112,7 @@ texture EpiMatSunAcc  { Width = 1; Height = 1; Format = RGBA16F; };
 texture EpiMatSunPrev { Width = 1; Height = 1; Format = RGBA16F; };
 sampler sLumaP     { Texture = EpiMatLuma;     MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sLumaPrevP { Texture = EpiMatLumaPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sGlass { Texture = EpiMatGlass; };
 sampler sOri       { Texture = EpiMatOri; };
 sampler sSad       { Texture = EpiMatSad;      MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sOff       { Texture = EpiMatOff;      MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
@@ -188,6 +196,7 @@ float4 PS_SunKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target {
 // ---- where the picture moved since the last frame (one shift for the whole screen), so added texture can move with the scene
 float4 PS_Luma(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
+	if (Texture < 0.001) return 0.0;
 	float3 a = tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2(-1, -1), 0.0, 0.0)).rgb
 	         + tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2( 1, -1), 0.0, 0.0)).rgb
 	         + tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2(-1,  1), 0.0, 0.0)).rgb
@@ -200,6 +209,7 @@ float4 PS_LumaKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target 
 // one output pixel per candidate shift (-4..4 texels each way): how much the two frames differ if the picture moved by that much
 float4 PS_Sad(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
+	if (Texture < 0.001) return 0.0;
 	float2 d = floor(vpos.xy) - 4.0;
 	float2 tx = 4.0 * BUFFER_PIXEL_SIZE;
 	float sum = 0.0;
@@ -214,6 +224,7 @@ float4 PS_Sad(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 float SadAt(float ix, float iy) { return tex2Dlod(sSad, float4((ix + 0.5) / 9.0, (iy + 0.5) / 9.0, 0.0, 0.0)).r; }
 float4 PS_Pick(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
+	if (Texture < 0.001) return 0.0;
 	float best = 1e9, mean = 0.0; float bx = 4.0, by = 4.0;
 	[loop] for (int y = 0; y < 9; y++)
 		[loop] for (int x = 0; x < 9; x++)
@@ -239,6 +250,7 @@ float4 PS_OffKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target {
 // which way the structure runs here (for grain that follows the surface)
 float4 PS_Ori(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
+	if (Texture < 0.001) return 0.0;
 	float2 t = 4.0 * BUFFER_PIXEL_SIZE;
 	float gxx = 0.0, gyy = 0.0, gxy = 0.0;
 	[unroll] for (int i = 0; i < 4; i++)
@@ -308,6 +320,35 @@ float4 PS_Blend(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 }
 float4 PS_Keep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2D(sAcc, uv); }
 
+// ---- glass: smooth, bright-ish, cool or neutral, with a brighter reflection somewhere inside it; not skin, leaves or rough surface
+float4 PS_Glass(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	if (GlassAmt < 0.001) return 0.0;
+	float2 t = 3.0 * BUFFER_PIXEL_SIZE;
+	float3 c0 = tex2Dlod(ReShade::BackBuffer, float4(uv, 0.0, 0.0)).rgb;
+	float3 c1 = tex2Dlod(ReShade::BackBuffer, float4(uv + t * float2(1, 0), 0.0, 0.0)).rgb;
+	float3 c2 = tex2Dlod(ReShade::BackBuffer, float4(uv - t * float2(1, 0), 0.0, 0.0)).rgb;
+	float3 c3 = tex2Dlod(ReShade::BackBuffer, float4(uv + t * float2(0, 1), 0.0, 0.0)).rgb;
+	float3 c4 = tex2Dlod(ReShade::BackBuffer, float4(uv - t * float2(0, 1), 0.0, 0.0)).rgb;
+	float3 m = (c0 + c1 + c2 + c3 + c4) * 0.2;
+	float y0 = Luma(c0), y1 = Luma(c1), y2 = Luma(c2), y3 = Luma(c3), y4 = Luma(c4);
+	float ym = (y0 + y1 + y2 + y3 + y4) * 0.2;
+	float te = (abs(y0 - ym) + abs(y1 - ym) + abs(y2 - ym) + abs(y3 - ym) + abs(y4 - ym)) * 0.2;
+	float hard = smoothstep(0.3, 0.55, max(max(y0, y1), max(max(y2, y3), y4)) - min(min(y0, y1), min(min(y2, y3), y4)));
+	float mx = max(m.r, max(m.g, m.b)), mn = min(m.r, min(m.g, m.b));
+	float sat = (mx - mn) / (mx + 1e-3);
+	float cool = saturate((m.b - m.r) * 6.0 + 0.35);                           // blue-ish or neutral, not warm
+	float smooth_ = 1.0 - smoothstep(0.012, 0.05, te);
+	float bright = smoothstep(0.3, 0.5, ym) * (1.0 - smoothstep(0.85, 0.97, ym));
+	float4 w = tex2Dlod(sAcc, float4(uv, 0.0, 0.0));
+	float notOther = 1.0 - saturate(w.x + w.y + w.z + 0.5 * w.w);
+	float lowSat = 1.0 - smoothstep(0.22, 0.45, sat);
+	float g = smooth_ * bright * cool * lowSat * notOther * (1.0 - hard);
+	if (HasDepth() && DepthAt(uv) > FarNear * 0.98) g = 0.0;                    // sky is not glass
+	else if (!HasDepth()) g *= smoothstep(0.2, 0.5, uv.y);                      // no depth: the top of the screen is mostly sky
+	return float4(g, 0.0, 0.0, 1.0);
+}
+
 // ---- 2. the smooth lighting gain and the detail map, from the odds (and the depth, if any)
 float4 PS_Gain(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
@@ -358,7 +399,9 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	{
 		float4 w = tex2D(sAcc, uv);
 		float3 col = w.x * float3(1.0, 0.55, 0.65) + w.y * float3(0.2, 0.9, 0.2) + w.z * float3(0.9, 0.6, 0.2) + w.w * float3(0.2, 0.9, 1.0);
-		return lerp(c, col, 0.55 * saturate(w.x + w.y + w.z + w.w));
+		float gv = tex2D(sGlass, uv).r;
+		col = lerp(col, float3(0.25, 0.4, 1.0), gv);
+		return lerp(c, col, 0.55 * saturate(w.x + w.y + w.z + w.w + gv));
 	}
 	float3 gain = lerp(1.0.xxx, g.rgb + 0.5, Realism);
 	float dk = (g.a - 0.5) * 2.0 * Realism;
@@ -427,6 +470,18 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		float lf = 1.0 - pow(abs(2.0 * Luma(o) - 1.0), 4.0);                    // less where it is nearly black or white
 		o *= 1.0 + tex * Texture * Realism * lf * stab * 1.5;
 	}
+	// glass: cool tint, a slow reflection streak that moves with the scene, and sparkles where the pane has bright points
+	float gv = tex2D(sGlass, uv).r * GlassAmt * Realism;
+	if (gv > 0.01)
+	{
+		float2 gp = (vpos.xy + offs.xy) / (BUFFER_HEIGHT / 1080.0);
+		float band = frac((gp.x * 0.6 + gp.y * 0.8) / 260.0 + 0.2 * Vn(gp * 0.004));
+		float streak = smoothstep(0.0, 0.08, band) * (1.0 - smoothstep(0.08, 0.2, band)) + 0.5 * smoothstep(0.3, 0.33, band) * (1.0 - smoothstep(0.33, 0.37, band));
+		float edge = smoothstep(0.02, 0.12, abs(y - y2));
+		float sp = smoothstep(0.03, 0.12, y - y2) * smoothstep(0.5, 0.85, y);
+		o = lerp(o, o * float3(0.93, 1.0, 1.08), gv);                                   // cool tint
+		o += float3(0.95, 0.98, 1.0) * (streak * 0.10 * stab + edge * 0.05 + sp * 0.25) * gv * (1.0 - 0.5 * y);
+	}
 	// shine: on glossy and metallic surfaces the bright spots get brighter and whiter, and a little of them spreads to the pixels around
 	float gl = tex2D(sAcc, uv).w * Shine * Realism;
 	if (gl > 0.001)
@@ -454,6 +509,7 @@ technique EpiMaterial
 	pass Mat      { VertexShader = PostProcessVS; PixelShader = PS_Mat; RenderTarget = EpiMatCur; }
 	pass Blend    { VertexShader = PostProcessVS; PixelShader = PS_Blend; RenderTarget = EpiMatAcc; }
 	pass Keep     { VertexShader = PostProcessVS; PixelShader = PS_Keep; RenderTarget = EpiMatPrev; }
+	pass Glass    { VertexShader = PostProcessVS; PixelShader = PS_Glass; RenderTarget = EpiMatGlass; }
 	pass Gain     { VertexShader = PostProcessVS; PixelShader = PS_Gain; RenderTarget = EpiMatGain; }
 	pass Compose  { VertexShader = PostProcessVS; PixelShader = PS_Compose; }
 }
