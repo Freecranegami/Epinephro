@@ -101,6 +101,9 @@ texture EpiMatAcc  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Forma
 texture EpiMatPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatGain { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiDetailTex < source = "EpiDetail.png"; > { Width = 256; Height = 256; Format = RGBA8; };
+texture EpiMatStatCur  { Width = 2; Height = 1; Format = RGBA16F; };
+texture EpiMatStatAcc  { Width = 2; Height = 1; Format = RGBA16F; };
+texture EpiMatStatPrev { Width = 2; Height = 1; Format = RGBA16F; };
 texture EpiMatGlass    { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = R8; };
 texture EpiMatLuma     { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatLumaPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
@@ -114,6 +117,9 @@ texture EpiMatSunPrev { Width = 1; Height = 1; Format = RGBA16F; };
 sampler sLumaP     { Texture = EpiMatLuma;     MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sLumaPrevP { Texture = EpiMatLumaPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sDetail { Texture = EpiDetailTex; AddressU = REPEAT; AddressV = REPEAT; };
+sampler sStatCur  { Texture = EpiMatStatCur;  MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sStatAcc  { Texture = EpiMatStatAcc;  MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sStatPrev { Texture = EpiMatStatPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sGlass { Texture = EpiMatGlass; };
 sampler sOri       { Texture = EpiMatOri; };
 sampler sSad       { Texture = EpiMatSad;      MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
@@ -279,6 +285,34 @@ float Vn(float2 p)
 // ---- 1. what each pixel looks like: soft odds of skin / foliage / rough / glossy
 float Bump(float h, float c, float w) { float d = abs(frac(h - c + 0.5) - 0.5); return 1.0 - smoothstep(0.0, w, d); }
 
+// the scene's overall tint (so skin and leaves are judged against it, not against a blue night or an orange sunset) and how much of the
+// frame looks like skin (when most of it does, it is warm ground or sand, not skin)
+float4 PS_Stat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float3 sum = 0.0; float k = 0.0;
+	if (uv.x < 0.5)
+	{
+		[loop] for (int y = 0; y < 8; y++)
+			[loop] for (int x = 0; x < 8; x++)
+				sum += tex2Dlod(ReShade::BackBuffer, float4((float2(x, y) + 0.5) / 8.0, 0.0, 0.0)).rgb;
+		return float4(sum / 64.0, 1.0);
+	}
+	[loop] for (int y2 = 0; y2 < 8; y2++)
+		[loop] for (int x2 = 0; x2 < 8; x2++)
+			k += tex2Dlod(sCur, float4((float2(x2, y2) + 0.5) / 8.0, 0.0, 0.0)).x;
+	float sp = tex2Dlod(sStatPrev, float4(0.75, 0.5, 0.0, 0.0)).g;
+	if (sp < 0.05) sp = 1.0;
+	float raw = k / 64.0 / sp;
+	return float4(raw, saturate(0.045 / max(raw, 0.045)), 0.0, 1.0);
+}
+float4 PS_StatBlend(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float4 c = tex2Dlod(sStatCur, float4(uv, 0.0, 0.0)), p = tex2Dlod(sStatPrev, float4(uv, 0.0, 0.0));
+	if (p.a < 0.5) return c;
+	return lerp(p, c, 0.06);
+}
+float4 PS_StatKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2Dlod(sStatAcc, float4(uv, 0.0, 0.0)); }
+
 float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
 	float3 m = 0.0; float ym = 0.0; float ymax = 0.0; float ymin = 1.0;
@@ -290,6 +324,12 @@ float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		m += c; yv[i] = Luma(c); ym += yv[i]; ymax = max(ymax, yv[i]); ymin = min(ymin, yv[i]);
 	}
 	m /= 9.0; ym /= 9.0;
+	float3 sc = tex2Dlod(sStatAcc, float4(0.25, 0.5, 0.0, 0.0)).rgb;
+	float skinScale = tex2Dlod(sStatAcc, float4(0.75, 0.5, 0.0, 0.0)).g;
+	if (sc.r + sc.g + sc.b < 0.01) { sc = 1.0; skinScale = 1.0; }
+	if (skinScale < 0.05) skinScale = 1.0;
+	sc = clamp(sc / ((sc.r + sc.g + sc.b) / 3.0), 0.5, 2.0);
+	m = m / (1.0 + (sc - 1.0) * 0.8);                                    // judge hues against the scene's own tint
 	float te = 0.0;
 	[unroll] for (int j = 0; j < 9; j++) te += abs(yv[j] - ym);
 	te = saturate(te / 9.0 * 12.0);                                   // fine texture strength
@@ -301,10 +341,10 @@ float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	else if (mx == m.g) h = (2.0 + (m.b - m.r) / dd) / 6.0;
 	else h = (4.0 + (m.r - m.g) / dd) / 6.0;
 	// text, outlines and other UI edges swing from near-black to near-white in a few pixels; natural texture does not
-	float hard = smoothstep(0.4, 0.65, ymax - ymin);
-	float skin = Bump(h, 0.07, 0.05) * smoothstep(0.12, 0.25, sat) * (1.0 - smoothstep(0.55, 0.75, sat)) * smoothstep(0.25, 0.4, ym) * (1.0 - smoothstep(0.25, 0.6, te)) * (1.0 - hard);
-	float fol  = Bump(h, 0.31, 0.12) * smoothstep(0.2, 0.35, sat) * (1.0 - smoothstep(0.65, 0.85, sat)) * smoothstep(0.1, 0.35, te) * (1.0 - hard);
-	float rough = smoothstep(0.15, 0.35, te) * (1.0 - smoothstep(0.55, 0.85, te)) * (1.0 - hard) * (1.0 - max(skin, fol));
+	float hard = smoothstep(0.32, 0.55, ymax - ymin);
+	float skin = Bump(h, 0.065, 0.06) * smoothstep(0.1, 0.2, sat) * (1.0 - smoothstep(0.6, 0.8, sat)) * smoothstep(0.1, 0.22, ym) * (1.0 - smoothstep(0.3, 0.65, te)) * (1.0 - hard) * skinScale;
+	float fol  = Bump(h, 0.27, 0.22) * smoothstep(0.1, 0.22, sat) * (1.0 - smoothstep(0.7, 0.9, sat)) * smoothstep(0.08, 0.25, te) * (1.0 - hard) * (1.0 - 0.8 * Bump(h, 0.065, 0.06));
+	float rough = smoothstep(0.22, 0.45, te) * (1.0 - smoothstep(0.6, 0.9, te)) * (1.0 - hard) * (1.0 - max(skin, fol));
 	float gloss = smoothstep(0.1, 0.3, ymax - ym) * smoothstep(0.45, 0.75, ymax) * (1.0 - fol) * (1.0 - hard);
 	// sky is left alone
 	float sky;
@@ -510,6 +550,9 @@ technique EpiMaterial
 	pass Pick     { VertexShader = PostProcessVS; PixelShader = PS_Pick; RenderTarget = EpiMatOff; }
 	pass OffKeep  { VertexShader = PostProcessVS; PixelShader = PS_OffKeep; RenderTarget = EpiMatOffPrev; }
 	pass Ori      { VertexShader = PostProcessVS; PixelShader = PS_Ori; RenderTarget = EpiMatOri; }
+	pass Stat      { VertexShader = PostProcessVS; PixelShader = PS_Stat; RenderTarget = EpiMatStatCur; }
+	pass StatBlend { VertexShader = PostProcessVS; PixelShader = PS_StatBlend; RenderTarget = EpiMatStatAcc; }
+	pass StatKeep  { VertexShader = PostProcessVS; PixelShader = PS_StatKeep; RenderTarget = EpiMatStatPrev; }
 	pass Mat      { VertexShader = PostProcessVS; PixelShader = PS_Mat; RenderTarget = EpiMatCur; }
 	pass Blend    { VertexShader = PostProcessVS; PixelShader = PS_Blend; RenderTarget = EpiMatAcc; }
 	pass Keep     { VertexShader = PostProcessVS; PixelShader = PS_Keep; RenderTarget = EpiMatPrev; }
