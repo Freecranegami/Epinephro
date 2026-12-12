@@ -42,6 +42,7 @@ object PerfOverlay {
 
     private val panels = WeakHashMap<Activity, Host>()
     private var said = false
+    private val seenAttach = HashSet<String>()
 
     // FusionHUD's sizes: tap the card in the game to cycle them; the choice is remembered
     val sizes = com.winlator.star.widget.fusionhud.FusionSize.values().map { it.token to it.label }
@@ -50,7 +51,8 @@ object PerfOverlay {
 
     fun attach(a: Activity) {
         try {
-            if (!enabled(HostApp.instance)) { if (!said) { said = true; Log.i("GuestHost", "overlay: off (the switch is off for this game)") }; return }
+            if (!seenAttach.add(a.javaClass.name)) { } else Log.i("GuestHost", "overlay: ${a.javaClass.simpleName} resumed, switch ${if (enabled(HostApp.instance)) "on" else "off"}, display over other apps ${if (DrawOver.allowed(HostApp.instance)) "allowed" else "not allowed"}")
+            if (!enabled(HostApp.instance)) { if (!said) { said = true; Log.i("GuestHost", "overlay: off for this game (the switch is off; the page's switch must be turned on while this game's settings are open, or in the general settings)") }; return }
             if (panels.containsKey(a)) return
             Log.i("GuestHost", "overlay: adding the card to ${a.javaClass.simpleName}")
             val p = Host(a)
