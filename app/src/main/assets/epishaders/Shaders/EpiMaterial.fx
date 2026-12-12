@@ -57,6 +57,12 @@ uniform float Shine < __UNIFORM_SLIDER_FLOAT1
 	ui_tooltip = "Makes the bright spots on metal and other glossy surfaces brighter, whiter and slightly spread, like specular glints. Works without Depth capture.";
 > = 0.6;
 
+uniform float Texture < __UNIFORM_SLIDER_FLOAT1
+	ui_min = 0.0; ui_max = 1.0;
+	ui_label = "Added texture [Realism]";
+	ui_tooltip = "Paints texture that the game does not have onto the materials it recognised: wood grain and grit, stone and ground grit, skin pores, leaf texture, and faint fingerprints and smudges on metal. The texture follows the scene's movement; it fades while the camera moves fast.";
+> = 0.6;
+
 uniform int ShowMaterials <
 	ui_type = "combo";
 	ui_items = "Off\0Show materials\0Split: left is the original\0";
@@ -88,9 +94,21 @@ texture EpiMatCur  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Forma
 texture EpiMatAcc  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatGain { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
+texture EpiMatLuma     { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
+texture EpiMatLumaPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
+texture EpiMatOri      { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
+texture EpiMatSad      { Width = 9; Height = 9; Format = RGBA32F; };
+texture EpiMatOff      { Width = 1; Height = 1; Format = RGBA32F; };
+texture EpiMatOffPrev  { Width = 1; Height = 1; Format = RGBA32F; };
 texture EpiMatSunCur  { Width = 1; Height = 1; Format = RGBA16F; };
 texture EpiMatSunAcc  { Width = 1; Height = 1; Format = RGBA16F; };
 texture EpiMatSunPrev { Width = 1; Height = 1; Format = RGBA16F; };
+sampler sLumaP     { Texture = EpiMatLuma;     MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sLumaPrevP { Texture = EpiMatLumaPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sOri       { Texture = EpiMatOri; };
+sampler sSad       { Texture = EpiMatSad;      MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sOff       { Texture = EpiMatOff;      MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sOffPrev   { Texture = EpiMatOffPrev;  MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sCur  { Texture = EpiMatCur; };
 sampler sAcc  { Texture = EpiMatAcc; };
 sampler sPrev { Texture = EpiMatPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
@@ -166,6 +184,83 @@ float4 PS_SunBlend(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	return float4(lerp(prev.xy, cur.xy, k), lerp(prev.b, cur.b, 0.1), 1.0);
 }
 float4 PS_SunKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2D(sSunAcc, float2(0.5, 0.5)); }
+
+// ---- where the picture moved since the last frame (one shift for the whole screen), so added texture can move with the scene
+float4 PS_Luma(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float3 a = tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2(-1, -1), 0.0, 0.0)).rgb
+	         + tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2( 1, -1), 0.0, 0.0)).rgb
+	         + tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2(-1,  1), 0.0, 0.0)).rgb
+	         + tex2Dlod(ReShade::BackBuffer, float4(uv + 2.0 * BUFFER_PIXEL_SIZE * float2( 1,  1), 0.0, 0.0)).rgb;
+	float l = Luma(a * 0.25);
+	return float4(l, l, l, 1.0);
+}
+float4 PS_LumaKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2Dlod(sLumaP, float4(uv, 0.0, 0.0)); }
+
+// one output pixel per candidate shift (-4..4 texels each way): how much the two frames differ if the picture moved by that much
+float4 PS_Sad(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float2 d = floor(vpos.xy) - 4.0;
+	float2 tx = 4.0 * BUFFER_PIXEL_SIZE;
+	float sum = 0.0;
+	[loop] for (int y = 0; y < 6; y++)
+		[loop] for (int x = 0; x < 8; x++)
+		{
+			float2 q = (float2(x, y) + 0.5) / float2(8.0, 6.0) * 0.9 + 0.05;
+			sum += abs(tex2Dlod(sLumaP, float4(q, 0.0, 0.0)).r - tex2Dlod(sLumaPrevP, float4(q - d * tx, 0.0, 0.0)).r);
+		}
+	return float4(sum / 48.0, 0.0, 0.0, 1.0);
+}
+float SadAt(float ix, float iy) { return tex2Dlod(sSad, float4((ix + 0.5) / 9.0, (iy + 0.5) / 9.0, 0.0, 0.0)).r; }
+float4 PS_Pick(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float best = 1e9, mean = 0.0; float bx = 4.0, by = 4.0;
+	[loop] for (int y = 0; y < 9; y++)
+		[loop] for (int x = 0; x < 9; x++)
+		{
+			float v = SadAt(x, y);
+			mean += v;
+			if (v < best) { best = v; bx = x; by = y; }
+		}
+	mean /= 81.0;
+	float sx = 0.0, sy = 0.0;
+	if (bx > 0.5 && bx < 7.5) { float a = SadAt(bx - 1.0, by), c = SadAt(bx + 1.0, by); sx = clamp(0.5 * (a - c) / (a - 2.0 * best + c + 1e-6), -0.5, 0.5); }
+	if (by > 0.5 && by < 7.5) { float a = SadAt(bx, by - 1.0), c = SadAt(bx, by + 1.0); sy = clamp(0.5 * (a - c) / (a - 2.0 * best + c + 1e-6), -0.5, 0.5); }
+	float2 shift = (float2(bx, by) - 4.0 + float2(sx, sy)) * 4.0;               // in pixels
+	float conf = saturate((mean - best) / (mean + 1e-4) * 3.0) * (1.0 - smoothstep(0.03, 0.08, best));
+	if (conf < 0.15) shift = 0.0;                                              // nothing to follow: stay put
+	float4 prev = tex2Dlod(sOffPrev, float4(0.5, 0.5, 0.0, 0.0));
+	float2 off = prev.xy + shift;
+	off = off - floor(off / 16384.0) * 16384.0;
+	return float4(off, length(shift), conf);
+}
+float4 PS_OffKeep(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target { return tex2Dlod(sOff, float4(0.5, 0.5, 0.0, 0.0)); }
+
+// which way the structure runs here (for grain that follows the surface)
+float4 PS_Ori(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
+{
+	float2 t = 4.0 * BUFFER_PIXEL_SIZE;
+	float gxx = 0.0, gyy = 0.0, gxy = 0.0;
+	[unroll] for (int i = 0; i < 4; i++)
+	{
+		float2 o = float2((i & 1) ? 0.5 : -0.5, (i & 2) ? 0.5 : -0.5) * t;
+		float gx = tex2Dlod(sLumaP, float4(uv + o + float2(t.x, 0.0), 0.0, 0.0)).r - tex2Dlod(sLumaP, float4(uv + o - float2(t.x, 0.0), 0.0, 0.0)).r;
+		float gy = tex2Dlod(sLumaP, float4(uv + o + float2(0.0, t.y), 0.0, 0.0)).r - tex2Dlod(sLumaP, float4(uv + o - float2(0.0, t.y), 0.0, 0.0)).r;
+		gxx += gx * gx; gyy += gy * gy; gxy += gx * gy;
+	}
+	float c2 = gxx - gyy, s2 = 2.0 * gxy, mag = gxx + gyy + 1e-5;
+	float coh = sqrt(c2 * c2 + s2 * s2) / mag;
+	return float4(0.5 + 0.5 * c2 / mag, 0.5 + 0.5 * s2 / mag, coh * saturate(mag * 40.0), 1.0);
+}
+
+// ---- texture that is not in the game
+float Hh(float2 p) { p = frac(p * float2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+float Vn(float2 p)
+{
+	float2 i = floor(p), f = frac(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return lerp(lerp(Hh(i), Hh(i + float2(1, 0)), f.x), lerp(Hh(i + float2(0, 1)), Hh(i + float2(1, 1)), f.x), f.y);
+}
 
 // ---- 1. what each pixel looks like: soft odds of skin / foliage / rough / glossy
 float Bump(float h, float c, float w) { float d = abs(frac(h - c + 0.5) - 0.5); return 1.0 - smoothstep(0.0, w, d); }
@@ -285,6 +380,53 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float yo = Luma(o);
 	o *= clamp((yo + add + 1e-3) / (yo + 1e-3), 0.7, 1.4);
 	if (dk < 0.0) o = lerp(o, m1 * gain, -dk * 0.6);                        // skin: a little smoothing
+	// ---- added texture (follows the scene's movement; fades while the camera moves fast)
+	float4 offs = tex2Dlod(sOff, float4(0.5, 0.5, 0.0, 0.0));
+	float stab = (1.0 - smoothstep(8.0, 24.0, offs.z));
+	float4 cw = tex2D(sAcc, uv);
+	if (Texture > 0.001 && stab > 0.01 && (cw.x + cw.y + cw.z + cw.w) > 0.04)
+	{
+		float sc = BUFFER_HEIGHT / 1080.0;
+		float2 p = (vpos.xy + offs.xy) / sc;
+		float4 ori = tex2D(sOri, uv);
+		float th = 0.5 * atan2(ori.y - 0.5, ori.x - 0.5) + 1.5708;               // along the surface's structure
+		float2 T = float2(cos(th), sin(th)), Nn = float2(-T.y, T.x);
+		float2 q = float2(dot(p, T), dot(p, Nn));
+		float coh = ori.z;
+		float tex = 0.0;
+		float mx = max(o.r, max(o.g, o.b)), mn = min(o.r, min(o.g, o.b));
+		float warm = saturate((o.r - o.b) * 4.0) * smoothstep(0.15, 0.3, (mx - mn) / (mx + 1e-3));
+		if (cw.z > 0.04)
+		{
+			float woodGrain = (Vn(float2(q.x * 0.04, q.y * 0.35)) - 0.5) * 2.0 + (Vn(float2(q.x * 0.09, q.y * 1.1)) - 0.5);
+			float wood = lerp((Vn(p * 0.3) - 0.5) * 2.0, woodGrain, coh) + (Hh(floor(p * 0.8)) - 0.5) * 0.5;
+			float stone = (Vn(p * 0.35) - 0.5) * 2.0 * 0.6 + (Vn(p * 0.8) - 0.5) * 0.8 + (Hh(floor(p * 0.7)) - 0.5) * 0.7;
+			tex += cw.z * lerp(stone * 0.9, wood * 1.1, warm) * 0.10;
+		}
+		if (cw.x > 0.04)
+		{
+			float pore = step(0.9, Hh(floor(p * 0.55))) * (-1.0) + (Vn(p * 0.9) - 0.5) * 0.4;
+			tex += cw.x * pore * 0.06;
+		}
+		if (cw.y > 0.04)
+		{
+			float leaf = (Vn(p * 0.5) - 0.5) * 2.0 * 0.7 + (Vn(float2(q.x * 0.05, q.y * 0.6)) - 0.5) * 0.9 + (Hh(floor(p * 0.9)) - 0.5) * 0.4;
+			tex += cw.y * leaf * 0.07;
+		}
+		if (cw.w > 0.04)
+		{
+			float2 cell = floor(p / 70.0);
+			float r1 = Hh(cell + 7.1), r2 = Hh(cell + 19.7), r3 = Hh(cell + 3.3);
+			float2 ctr = (cell + 0.25 + 0.5 * float2(r2, r3)) * 70.0;
+			float dist = length((p - ctr) * float2(1.0, 1.35));
+			float smudge = smoothstep(34.0, 10.0, dist) * step(0.5, r1);          // sparse fingerprint-sized patches
+			float ridges = sin(dist * 1.5 + 3.0 * Vn(p * 0.06) + r1 * 6.0);
+			float spotv = smoothstep(0.03, 0.15, y - y2) * smoothstep(0.45, 0.8, y);
+			tex += cw.w * smudge * (ridges * 0.12 * (0.35 + 1.2 * spotv) - 0.03);
+		}
+		float lf = 1.0 - pow(abs(2.0 * Luma(o) - 1.0), 4.0);                    // less where it is nearly black or white
+		o *= 1.0 + tex * Texture * Realism * lf * stab * 1.5;
+	}
 	// shine: on glossy and metallic surfaces the bright spots get brighter and whiter, and a little of them spreads to the pixels around
 	float gl = tex2D(sAcc, uv).w * Shine * Realism;
 	if (gl > 0.001)
@@ -303,6 +445,12 @@ technique EpiMaterial
 	pass SunFind  { VertexShader = PostProcessVS; PixelShader = PS_SunFind; RenderTarget = EpiMatSunCur; }
 	pass SunBlend { VertexShader = PostProcessVS; PixelShader = PS_SunBlend; RenderTarget = EpiMatSunAcc; }
 	pass SunKeep  { VertexShader = PostProcessVS; PixelShader = PS_SunKeep; RenderTarget = EpiMatSunPrev; }
+	pass Luma     { VertexShader = PostProcessVS; PixelShader = PS_Luma; RenderTarget = EpiMatLuma; }
+	pass Sad      { VertexShader = PostProcessVS; PixelShader = PS_Sad; RenderTarget = EpiMatSad; }
+	pass LumaKeep { VertexShader = PostProcessVS; PixelShader = PS_LumaKeep; RenderTarget = EpiMatLumaPrev; }
+	pass Pick     { VertexShader = PostProcessVS; PixelShader = PS_Pick; RenderTarget = EpiMatOff; }
+	pass OffKeep  { VertexShader = PostProcessVS; PixelShader = PS_OffKeep; RenderTarget = EpiMatOffPrev; }
+	pass Ori      { VertexShader = PostProcessVS; PixelShader = PS_Ori; RenderTarget = EpiMatOri; }
 	pass Mat      { VertexShader = PostProcessVS; PixelShader = PS_Mat; RenderTarget = EpiMatCur; }
 	pass Blend    { VertexShader = PostProcessVS; PixelShader = PS_Blend; RenderTarget = EpiMatAcc; }
 	pass Keep     { VertexShader = PostProcessVS; PixelShader = PS_Keep; RenderTarget = EpiMatPrev; }
