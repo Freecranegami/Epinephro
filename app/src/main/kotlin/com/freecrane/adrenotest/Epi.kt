@@ -40,6 +40,7 @@ object Epi {
             Effect("MagicBloom", "Bloom (Magic, with lens dirt)", "A softer, wider glow"),
             Effect("Vignette", "Vignette", "Darkens the corners"))),
         Group("Depth Effects", listOf(
+            Effect("EpiMaterial", "Material realism", "Recognises skin, foliage, rough and glossy surfaces and gives each its own light and texture: warm skin shadows, glowing leaves, restored fine texture, sun relighting and a soft sheen. Lighter than the other effects; sun relighting and sheen need Depth capture. Use the Material view to see what it recognised"),
             Effect("EpiAO", "Ambient occlusion", "Soft contact shading in creases and under objects, from the game's own depth"),
             Effect("EpiGI", "Global illumination", "Colour bounce: surfaces pick up the colour of the light around them, and shaded places are lit by brighter surroundings"),
             Effect("EpiHaze", "Atmospheric haze", "Distant scenery fades toward the colour of the air, with less colour and contrast; optional horizon glow on the sky"),

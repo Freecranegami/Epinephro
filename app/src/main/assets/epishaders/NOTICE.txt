@@ -4,6 +4,7 @@ EpiShaders bundles third-party ReShade effects. Each .fx file keeps its own head
  - WinlatorCRT: the CRT screen effect of Winlator Bionic (StevenMXZ/Winlator-Ludashi, GPL-3.0), ported to ReShade FX
  - EpiAO: written for this app (depth compared with the local surface plane, after horizon-based and Alchemy ambient obscurance); no third-party code
  - EpiGI: written for this app (screen-space radiance probes in an ambient cube, after Lumen-style screen probes, Wright et al. 2022); no third-party code
+ - EpiMaterial: written for this app (soft material odds from colour and texture, a smooth lighting gain, two-scale texture boost); no third-party code
  - EpiHaze, EpiFog: written for this app from classic exponential fog, aerial perspective and radial-blur light scattering; no third-party code
  - Bloom / MagicBloom from the ReShade legacy shader collection
 The effects are compiled on the phone by the ReShade FX compiler (BSD 3-clause, Patrick Mours), see cpp/epifx/LICENSE-reshade.md.
