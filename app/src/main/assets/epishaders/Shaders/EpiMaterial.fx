@@ -191,9 +191,9 @@ float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	if (mx == m.r) h = frac((m.g - m.b) / dd / 6.0);
 	else if (mx == m.g) h = (2.0 + (m.b - m.r) / dd) / 6.0;
 	else h = (4.0 + (m.r - m.g) / dd) / 6.0;
-	float skin = Bump(h, 0.07, 0.05) * smoothstep(0.12, 0.25, sat) * (1.0 - smoothstep(0.55, 0.75, sat)) * smoothstep(0.25, 0.4, ym) * (1.0 - smoothstep(0.25, 0.6, te)) * (1.0 - hard);
 	// text, outlines and other UI edges swing from near-black to near-white in a few pixels; natural texture does not
 	float hard = smoothstep(0.4, 0.65, ymax - ymin);
+	float skin = Bump(h, 0.07, 0.05) * smoothstep(0.12, 0.25, sat) * (1.0 - smoothstep(0.55, 0.75, sat)) * smoothstep(0.25, 0.4, ym) * (1.0 - smoothstep(0.25, 0.6, te)) * (1.0 - hard);
 	float fol  = Bump(h, 0.31, 0.12) * smoothstep(0.2, 0.35, sat) * (1.0 - smoothstep(0.65, 0.85, sat)) * smoothstep(0.1, 0.35, te) * (1.0 - hard);
 	float rough = smoothstep(0.15, 0.35, te) * (1.0 - smoothstep(0.55, 0.85, te)) * (1.0 - hard) * (1.0 - max(skin, fol));
 	float gloss = smoothstep(0.1, 0.3, ymax - ym) * smoothstep(0.45, 0.75, ymax) * (1.0 - fol) * (1.0 - hard);
