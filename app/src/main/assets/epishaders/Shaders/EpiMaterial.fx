@@ -51,6 +51,12 @@ uniform float Gloss < __UNIFORM_SLIDER_FLOAT1
 	ui_tooltip = "Needs Depth capture. A soft sheen toward the edges of glossy surfaces.";
 > = 0.4;
 
+uniform float Shine < __UNIFORM_SLIDER_FLOAT1
+	ui_min = 0.0; ui_max = 1.0;
+	ui_label = "Metal shine [Realism]";
+	ui_tooltip = "Makes the bright spots on metal and other glossy surfaces brighter, whiter and slightly spread, like specular glints. Works without Depth capture.";
+> = 0.6;
+
 uniform int ShowMaterials <
 	ui_type = "combo";
 	ui_items = "Off\0Show materials\0";
@@ -188,7 +194,7 @@ float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float skin = Bump(h, 0.07, 0.06) * smoothstep(0.12, 0.25, sat) * (1.0 - smoothstep(0.55, 0.75, sat)) * smoothstep(0.25, 0.4, ym) * (1.0 - smoothstep(0.25, 0.6, te));
 	float fol  = Bump(h, 0.31, 0.14) * smoothstep(0.15, 0.3, sat) * smoothstep(0.0, 0.3, te + 0.15);
 	float rough = smoothstep(0.2, 0.5, te) * (1.0 - max(skin, fol));
-	float gloss = smoothstep(0.15, 0.4, ymax - ym) * smoothstep(0.5, 0.8, ymax) * (1.0 - fol);
+	float gloss = smoothstep(0.1, 0.3, ymax - ym) * smoothstep(0.45, 0.75, ymax) * (1.0 - fol);
 	// sky is left alone
 	float sky;
 	if (HasDepth()) sky = (DepthAt(uv) > FarNear * 0.98) ? 1.0 : 0.0;
@@ -261,8 +267,9 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float2 px = BUFFER_PIXEL_SIZE;
 	float3 m1 = (tex2D(ReShade::BackBuffer, uv + px * float2(1, 1)).rgb + tex2D(ReShade::BackBuffer, uv + px * float2(-1, 1)).rgb
 	           + tex2D(ReShade::BackBuffer, uv + px * float2(1, -1)).rgb + tex2D(ReShade::BackBuffer, uv + px * float2(-1, -1)).rgb) * 0.25;
-	float3 m2 = (tex2D(ReShade::BackBuffer, uv + px * float2(3, 0)).rgb + tex2D(ReShade::BackBuffer, uv + px * float2(-3, 0)).rgb
-	           + tex2D(ReShade::BackBuffer, uv + px * float2(0, 3)).rgb + tex2D(ReShade::BackBuffer, uv + px * float2(0, -3)).rgb) * 0.25;
+	float3 t0 = tex2D(ReShade::BackBuffer, uv + px * float2(3, 0)).rgb, t1 = tex2D(ReShade::BackBuffer, uv + px * float2(-3, 0)).rgb;
+	float3 t2 = tex2D(ReShade::BackBuffer, uv + px * float2(0, 3)).rgb, t3 = tex2D(ReShade::BackBuffer, uv + px * float2(0, -3)).rgb;
+	float3 m2 = (t0 + t1 + t2 + t3) * 0.25;
 	float y = Luma(c), y1 = Luma(m1), y2 = Luma(m2);
 	float b0 = y - y1, b1 = y1 - y2;
 	float add = 0.0;
@@ -275,6 +282,16 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float yo = Luma(o);
 	o *= clamp((yo + add + 1e-3) / (yo + 1e-3), 0.7, 1.4);
 	if (dk < 0.0) o = lerp(o, m1 * gain, -dk * 0.6);                        // skin: a little smoothing
+	// shine: on glossy and metallic surfaces the bright spots get brighter and whiter, and a little of them spreads to the pixels around
+	float gl = tex2D(sAcc, uv).w * Shine * Realism;
+	if (gl > 0.001)
+	{
+		float spot = smoothstep(0.03, 0.15, y - y2) * smoothstep(0.45, 0.8, y);
+		float near = saturate((max(max(Luma(t0), Luma(t1)), max(Luma(t2), Luma(t3))) - 0.7) * 4.0) * (1.0 - spot);
+		float3 white = lerp(float3(1.0, 1.0, 1.0), normalize(o + 1e-3) * 1.7, 0.25);      // nearly white, a touch of the metal's own colour
+		o = lerp(o, white, saturate(spot * 0.55 * gl * 2.0));
+		o += white * near * 0.18 * gl * 2.0;
+	}
 	return saturate(o);
 }
 
