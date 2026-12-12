@@ -19,13 +19,13 @@
 uniform float Realism < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
 	ui_label = "Overall amount [Realism]";
-> = 0.7;
+> = 1.0;
 
 uniform float Detail < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
 	ui_label = "Texture detail [Realism]";
 	ui_tooltip = "Restores and lifts fine texture on foliage, rock, ground, cloth and glossy surfaces. Smooths skin a little.";
-> = 0.6;
+> = 0.8;
 
 uniform float Relight < __UNIFORM_SLIDER_FLOAT1
 	ui_min = 0.0; ui_max = 1.0;
@@ -59,7 +59,7 @@ uniform float Shine < __UNIFORM_SLIDER_FLOAT1
 
 uniform int ShowMaterials <
 	ui_type = "combo";
-	ui_items = "Off\0Show materials\0";
+	ui_items = "Off\0Show materials\0Split: left is the original\0";
 	ui_label = "Material view [Realism]";
 	ui_tooltip = "Colours what the effect recognised: pink skin, green foliage, orange rough, cyan glossy. Send a screenshot if it is wrong.";
 > = 0;
@@ -172,13 +172,13 @@ float Bump(float h, float c, float w) { float d = abs(frac(h - c + 0.5) - 0.5); 
 
 float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
-	float3 m = 0.0; float ym = 0.0; float ymax = 0.0;
+	float3 m = 0.0; float ym = 0.0; float ymax = 0.0; float ymin = 1.0;
 	float yv[9];
 	[unroll] for (int i = 0; i < 9; i++)
 	{
 		float2 o = float2(i % 3 - 1, i / 3 - 1) * 2.0 * BUFFER_PIXEL_SIZE;
 		float3 c = tex2Dlod(ReShade::BackBuffer, float4(uv + o, 0.0, 0.0)).rgb;
-		m += c; yv[i] = Luma(c); ym += yv[i]; ymax = max(ymax, yv[i]);
+		m += c; yv[i] = Luma(c); ym += yv[i]; ymax = max(ymax, yv[i]); ymin = min(ymin, yv[i]);
 	}
 	m /= 9.0; ym /= 9.0;
 	float te = 0.0;
@@ -191,10 +191,12 @@ float4 PS_Mat(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	if (mx == m.r) h = frac((m.g - m.b) / dd / 6.0);
 	else if (mx == m.g) h = (2.0 + (m.b - m.r) / dd) / 6.0;
 	else h = (4.0 + (m.r - m.g) / dd) / 6.0;
-	float skin = Bump(h, 0.07, 0.06) * smoothstep(0.12, 0.25, sat) * (1.0 - smoothstep(0.55, 0.75, sat)) * smoothstep(0.25, 0.4, ym) * (1.0 - smoothstep(0.25, 0.6, te));
-	float fol  = Bump(h, 0.31, 0.14) * smoothstep(0.15, 0.3, sat) * smoothstep(0.0, 0.3, te + 0.15);
-	float rough = smoothstep(0.2, 0.5, te) * (1.0 - max(skin, fol));
-	float gloss = smoothstep(0.1, 0.3, ymax - ym) * smoothstep(0.45, 0.75, ymax) * (1.0 - fol);
+	float skin = Bump(h, 0.07, 0.05) * smoothstep(0.12, 0.25, sat) * (1.0 - smoothstep(0.55, 0.75, sat)) * smoothstep(0.25, 0.4, ym) * (1.0 - smoothstep(0.25, 0.6, te)) * (1.0 - hard);
+	// text, outlines and other UI edges swing from near-black to near-white in a few pixels; natural texture does not
+	float hard = smoothstep(0.4, 0.65, ymax - ymin);
+	float fol  = Bump(h, 0.31, 0.12) * smoothstep(0.2, 0.35, sat) * (1.0 - smoothstep(0.65, 0.85, sat)) * smoothstep(0.1, 0.35, te) * (1.0 - hard);
+	float rough = smoothstep(0.15, 0.35, te) * (1.0 - smoothstep(0.55, 0.85, te)) * (1.0 - hard) * (1.0 - max(skin, fol));
+	float gloss = smoothstep(0.1, 0.3, ymax - ym) * smoothstep(0.45, 0.75, ymax) * (1.0 - fol) * (1.0 - hard);
 	// sky is left alone
 	float sky;
 	if (HasDepth()) sky = (DepthAt(uv) > FarNear * 0.98) ? 1.0 : 0.0;
@@ -246,8 +248,8 @@ float4 PS_Gain(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	float3 folG = float3(1.0 + 0.22 * l, 1.0 + 0.18 * l, 1.0 - 0.08 * l) * (1.0 - 0.10 * (1.0 - l));
 	gain *= lerp(1.0.xxx, skinG, w.x * Scatter);
 	gain *= lerp(1.0.xxx, folG, w.y * Foliage);
-	gain = clamp(gain, 0.6, 1.5);
-	float dk = Detail * (0.9 * w.y + 0.8 * w.z + 0.6 * w.w) - 0.6 * Detail * w.x;
+	gain = clamp(1.0 + (gain - 1.0) * 1.8, 0.5, 1.5);                         // stronger: this is meant to be seen
+	float dk = Detail * 1.6 * (0.9 * w.y + 0.9 * w.z + 0.7 * w.w) - 0.8 * Detail * w.x;
 	return float4(gain - 0.5, 0.5 + 0.5 * clamp(dk, -1.0, 1.0));
 }
 
@@ -256,6 +258,7 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 {
 	float3 c = tex2D(ReShade::BackBuffer, uv).rgb;
 	float4 g = tex2D(sGain, uv);
+	if (ShowMaterials == 2 && uv.x < 0.5) return c;
 	if (ShowMaterials == 1)
 	{
 		float4 w = tex2D(sAcc, uv);
@@ -276,7 +279,7 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 	if (dk > 0.0)
 	{
 		float restore = clamp(abs(b1) / (abs(b0) + 0.004), 1.0, 3.0);       // texture weaker than its coarse structure suggests: lift it
-		add = clamp(dk * (0.9 * b0 * pow(restore, 0.7) + 0.5 * b1), -0.07, 0.07);
+		add = clamp(dk * (1.4 * b0 * pow(restore, 0.7) + 0.9 * b1), -0.14, 0.14);
 	}
 	float3 o = c * gain;
 	float yo = Luma(o);
