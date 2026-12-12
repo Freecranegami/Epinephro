@@ -8,3 +8,5 @@ EpiShaders bundles third-party ReShade effects. Each .fx file keeps its own head
  - EpiHaze, EpiFog: written for this app from classic exponential fog, aerial perspective and radial-blur light scattering; no third-party code
  - Bloom / MagicBloom from the ReShade legacy shader collection
 The effects are compiled on the phone by the ReShade FX compiler (BSD 3-clause, Patrick Mours), see cpp/epifx/LICENSE-reshade.md.
+
+EpiDetail.png: fine detail tiles derived from photographs in the KTH-TIPS2-b texture database (Mallikarjuna, Targhi, Fritz, Hayman, Caputo, Eklundh; KTH Royal Institute of Technology), high-pass filtered and made tileable. Used by EpiMaterial for added texture.

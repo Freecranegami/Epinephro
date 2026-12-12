@@ -100,6 +100,7 @@ texture EpiMatCur  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Forma
 texture EpiMatAcc  { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatGain { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
+texture EpiDetailTex < source = "EpiDetail.png"; > { Width = 256; Height = 256; Format = RGBA8; };
 texture EpiMatGlass    { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = R8; };
 texture EpiMatLuma     { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
 texture EpiMatLumaPrev { Width = BUFFER_WIDTH / 4; Height = BUFFER_HEIGHT / 4; Format = RGBA8; };
@@ -112,6 +113,7 @@ texture EpiMatSunAcc  { Width = 1; Height = 1; Format = RGBA16F; };
 texture EpiMatSunPrev { Width = 1; Height = 1; Format = RGBA16F; };
 sampler sLumaP     { Texture = EpiMatLuma;     MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
 sampler sLumaPrevP { Texture = EpiMatLumaPrev; MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
+sampler sDetail { Texture = EpiDetailTex; AddressU = REPEAT; AddressV = REPEAT; };
 sampler sGlass { Texture = EpiMatGlass; };
 sampler sOri       { Texture = EpiMatOri; };
 sampler sSad       { Texture = EpiMatSad;      MagFilter = POINT; MinFilter = POINT; MipFilter = POINT; };
@@ -442,8 +444,9 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		if (cw.z > 0.04)
 		{
 			float woodGrain = (Vn(float2(q.x * 0.04, q.y * 0.35)) - 0.5) * 2.0 + (Vn(float2(q.x * 0.09, q.y * 1.1)) - 0.5);
-			float wood = lerp((Vn(p * 0.3) - 0.5) * 2.0, woodGrain, coh) + (Hh(floor(p * 0.8)) - 0.5) * 0.5;
-			float stone = (Vn(p * 0.35) - 0.5) * 2.0 * 0.6 + (Vn(p * 0.8) - 0.5) * 0.8 + (Hh(floor(p * 0.7)) - 0.5) * 0.7;
+			float woodReal = (tex2Dlod(sDetail, float4(q / 256.0 * 1.3, 0.0, 0.0)).r - 0.5) * 6.5;               // real wood grain photo, laid along the surface direction
+			float wood = lerp((Vn(p * 0.3) - 0.5) * 2.0, woodGrain * 0.5 + woodReal * 0.8, coh) + (Hh(floor(p * 0.8)) - 0.5) * 0.3;
+			float stone = (tex2Dlod(sDetail, float4(p / 256.0 * 0.9, 0.0, 0.0)).a - 0.5) * 6.5 * 0.7 + (Vn(p * 0.35) - 0.5) * 0.6 + (Hh(floor(p * 0.7)) - 0.5) * 0.4;
 			tex += cw.z * lerp(stone * 0.9, wood * 1.1, warm) * 0.10;
 		}
 		if (cw.x > 0.04)
@@ -453,7 +456,7 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 		}
 		if (cw.y > 0.04)
 		{
-			float leaf = (Vn(p * 0.5) - 0.5) * 2.0 * 0.7 + (Vn(float2(q.x * 0.05, q.y * 0.6)) - 0.5) * 0.9 + (Hh(floor(p * 0.9)) - 0.5) * 0.4;
+			float leaf = (tex2Dlod(sDetail, float4(p / 256.0 * 1.1, 0.0, 0.0)).b - 0.5) * 6.5 * 0.8 + (Vn(p * 0.5) - 0.5) * 0.5;
 			tex += cw.y * leaf * 0.07;
 		}
 		if (cw.w > 0.04)
@@ -465,7 +468,8 @@ float3 PS_Compose(float4 vpos : SV_Position, float2 uv : TexCoord) : SV_Target
 			float smudge = smoothstep(34.0, 10.0, dist) * step(0.5, r1);          // sparse fingerprint-sized patches
 			float ridges = sin(dist * 1.5 + 3.0 * Vn(p * 0.06) + r1 * 6.0);
 			float spotv = smoothstep(0.03, 0.15, y - y2) * smoothstep(0.45, 0.8, y);
-			tex += cw.w * smudge * (ridges * 0.12 * (0.35 + 1.2 * spotv) - 0.03);
+			float foil = (tex2Dlod(sDetail, float4(p / 256.0 * 0.8, 0.0, 0.0)).g - 0.5) * 6.5;                // crinkled-metal micro scratches
+			tex += cw.w * (smudge * (ridges * 0.12 * (0.35 + 1.2 * spotv) - 0.03) + foil * 0.035);
 		}
 		float lf = 1.0 - pow(abs(2.0 * Luma(o) - 1.0), 4.0);                    // less where it is nearly black or white
 		o *= 1.0 + tex * Texture * Realism * lf * stab * 1.5;
