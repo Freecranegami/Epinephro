@@ -136,7 +136,7 @@ object RecAudio {
     }
 }
 
-// Main process. Holds the screen-capture permission and records the app's own playback (the game's sound and the music) to AAC.
+// Main process. Holds the screen-capture permission and records the app's own playback (the game's sound) to AAC.
 class RecAudioService : Service() {
     companion object {
         const val PROJECT = "recaudio.project"; const val BEGIN = "recaudio.begin"; const val END = "recaudio.end"; const val QUIT = "recaudio.quit"

@@ -30,7 +30,7 @@ import java.util.Locale
 
 // Screen recorder (video, and the game's sound through RecAudio), running in the game's process. The Vulkan layer (rec.c) copies each frame the game presents into the
 // input surface of a hardware video encoder made here; this file makes the encoder, writes the MP4 and owns the recorder's own
-// notification (a separate one from the music's) with Start and Stop. Files go to Epinephro/Screenrecords on the phone's storage.
+// notification with Start and Stop. Files go to Epinephro/Screenrecords on the phone's storage.
 object Recorder {
     private const val TAG = "GuestHost"
     private const val CHANNEL = "recorder"
