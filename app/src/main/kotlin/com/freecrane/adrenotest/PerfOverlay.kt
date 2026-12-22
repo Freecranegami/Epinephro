@@ -58,6 +58,7 @@ object PerfOverlay {
             val p = Host(a)
             panels[a] = p
             val decor = a.window.decorView
+            OverlayCheck.watch("performance card", a, p) { panels[a] === p }
             val add = Runnable {
                 try {
                     val lp = WindowManager.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -87,7 +88,7 @@ object PerfOverlay {
     fun detach(a: Activity) {
         val p = panels.remove(a) ?: return
         p.stop()
-        try { a.windowManager.removeViewImmediate(p) } catch (_: Throwable) { }
+        OverlayCheck.remove(a, p)
     }
 
     // The window that holds FusionHUD. It drags the whole window (FusionHUD itself would only slide inside it).
