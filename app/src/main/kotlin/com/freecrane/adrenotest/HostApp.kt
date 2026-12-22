@@ -14,6 +14,14 @@ class HostApp : Application() {
     companion object {
         lateinit var instance: HostApp
             private set
+
+        private val watchedApps = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Application, Boolean>())
+
+        // Also follow the activities whose application is the game's own (or the plain stand-in made for it).
+        fun watch(app: Application) {
+            if (Build.VERSION.SDK_INT < 29 || app is HostApp || !watchedApps.add(app)) return
+            app.registerActivityLifecycleCallbacks(GuestSwap)
+        }
     }
 
     private fun inGuestProcess(): Boolean = try {

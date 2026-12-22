@@ -264,7 +264,6 @@ object PadOverlay {
             val v = PadView(a, false, PadOut(a))
             views[a] = v
             val decor = a.window.decorView
-            OverlayCheck.watch("on-screen controller", a, v) { views[a] === v }
             val add = Runnable {
                 try {
                     val lp = WindowManager.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
@@ -294,6 +293,6 @@ object PadOverlay {
 
     fun detach(a: Activity) {
         val v = views.remove(a) ?: return
-        OverlayCheck.remove(a, v)
+        try { a.windowManager.removeViewImmediate(v) } catch (_: Throwable) { }
     }
 }

@@ -213,6 +213,9 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
             val infl = setField(ContextThemeWrapper::class.java, "mInflater", a, null)
             // Activity.getApplication() should hand back the game's Application, not ours.
             val gameApp = g.app
+            // Android reports the activity's lifecycle to whatever getApplication() returns, so once it is the game's we have to
+            // listen there as well: without this the overlays, the controller and the recorder's notification never start.
+            if (gameApp != null) HostApp.watch(gameApp)
             val app = if (gameApp != null) setField(Activity::class.java, "mApplication", a, gameApp) else true
             Log.i(TAG, "game context installed for ${a.javaClass.name}: " +
                 "base=$base resources=$res theme=$theme inflater=$infl application=$app")
