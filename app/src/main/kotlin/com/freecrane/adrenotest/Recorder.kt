@@ -153,6 +153,17 @@ object Recorder {
                 .addAction(Notification.Action.Builder(Icon.createWithResource(app, android.R.drawable.ic_media_play), "Start recording", startPi()).build())
         }
         nm.notify(NOTE_ID, b.build())
+        if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) Log.w(TAG, "recorder: Android has notifications turned off for this app, so its controls can't be seen")
+    }
+
+    private fun postStarting() {
+        try {
+            val app = HostApp.instance
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(app, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(app)
+            b.setSmallIcon(android.R.drawable.ic_menu_camera).setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
+                .setContentTitle("Starting to record $gameName").setContentText("Close this panel so the game keeps drawing.")
+            app.getSystemService(NotificationManager::class.java).notify(NOTE_ID, b.build())
+        } catch (t: Throwable) { Log.w(TAG, "recorder: notification: $t") }
     }
 
     // ---- start / stop ----
@@ -228,7 +239,6 @@ object Recorder {
         // encoder, trying the nicest settings first
         var cdc: MediaCodec? = null
         val tries = ArrayList<(MediaFormat) -> Unit>()
-        tries.add { f -> if (Build.VERSION.SDK_INT >= 29 && mime != "video/av01") f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 2); profile(f, mime) }
         tries.add { f -> profile(f, mime) }
         tries.add { _ -> }
         var lastErr: Throwable? = null
@@ -273,14 +283,16 @@ object Recorder {
         c.putInt(4, 1)
         Log.i(TAG, "recorder: asked the layer to record ${w}x$h at $fps fps, ${br / 1000} kbit/s, ${info.name} ($mime)")
         var waited = 0
-        while (waited < 4000 && c.getInt(32) == 0) { Thread.sleep(50); waited += 50 }
+        // Start is tapped from the notification shade, and some games stop drawing while it is open: wait for the next frame.
+        postStarting()
+        while (waited < 30000 && c.getInt(32) == 0) { Thread.sleep(50); waited += 50 }
         val st = c.getInt(32)
         if (st != 1) {
             val b = ByteArray(192); c.position(64); c.get(b); c.position(0)
             val msg = String(b).trim { it == '\u0000' || it <= ' ' }
             c.putInt(4, 2)
             if (withSound) { RecAudio.end(app); withSound = false }
-            fail(if (st < 0 && msg.isNotEmpty()) msg else "the game didn't show a frame (is it paused?)")
+            fail(if (st < 0 && msg.isNotEmpty()) msg else "the game drew no frame within 30 seconds. Close the notification panel after tapping Start")
             return
         }
         startedAt = System.currentTimeMillis()

@@ -32,7 +32,7 @@ object GuestLog {
     )
 
     // what the game asks about the device: always shown first, never cut
-    private val identityTokens = listOf("native-hw", "native-prop", "native-gl", "vkshim: GPU", "vkshim: driver", "GPU spoof", "tweaks:", "overlay:", "turnip env", "cas:", "epifx:", "epishaders:", "display:", "pad:", "sgsr:", "fxaa:", "resolution:", "lsfg:", "winfg:", "driver in use", "file hooks", "native-model", "depthdiag:")
+    private val identityTokens = listOf("native-hw", "native-prop", "native-gl", "vkshim: GPU", "vkshim: driver", "GPU spoof", "tweaks:", "turnip env", "cas:", "epifx:", "epishaders:", "display:", "pad:", "sgsr:", "fxaa:", "resolution:", "lsfg:", "winfg:", "driver in use", "file hooks", "native-model", "depthdiag:")
 
     private val important = listOf(
         " E ", " F ", "GuestHost", "GuestGame", "Unity", "JNI", "Abort", "signal", "vkshim",
@@ -189,6 +189,10 @@ object GuestLog {
         val perfAll = kept.filter { it.contains("GuestHost: perf: ") }
         kept.removeAll { it.contains("GuestHost: perf: ") }
         val perfBlock = if (perfAll.isEmpty()) "" else "--- performance (latest totals) ---\n" + perfAll.takeLast(3).joinToString("\n") + "\n--- end of performance ---\n"
+        val featureRe = Regex("GuestHost\\s*: (overlay|recorder)")
+        val featureAll = kept.filter { featureRe.containsMatchIn(it) }
+        kept.removeAll { featureRe.containsMatchIn(it) }
+        val featureBlock = if (featureAll.isEmpty()) "" else "--- overlays and recorder ---\n" + featureAll.take(60).joinToString("\n") + "\n--- end ---\n"
         val identity = kept.filter { l -> identityTokens.any { l.contains(it) } }.take(90)
         kept.removeAll { l -> identityTokens.any { l.contains(it) } }
         val diagBlock = if (diagAll.isEmpty()) "" else
@@ -209,7 +213,7 @@ object GuestLog {
         val header = if (start >= 0) "[log since the last game launch$launchedAt, from the $source]"
                      else "[no game launch found, showing the recent log, from the $source]"
         val idBlock = "--- device identity: what the game read and what it was told ---\n" +
-            (if (identity.isEmpty()) "(nothing logged)\n" else identity.joinToString("\n") + "\n") + "--- end of identity ---\n" + perfBlock + diagBlock
+            (if (identity.isEmpty()) "(nothing logged)\n" else identity.joinToString("\n") + "\n") + "--- end of identity ---\n" + featureBlock + perfBlock + diagBlock
         var text = header + "\n" + idBlock + kept.joinToString("\n")
         if (text.length > 22000) {
             // the lines right before the first fatal signal are the game's own last words

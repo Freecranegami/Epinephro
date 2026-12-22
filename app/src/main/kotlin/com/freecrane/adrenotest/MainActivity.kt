@@ -1234,11 +1234,23 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    // Screen recorder (video only): the Start/Stop controls are in a notification while the game runs.
+    // The recorder's controls are a notification: if Android blocks this app's notifications, open the page that allows them.
+    private fun needNotifications() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 26 || getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) return
+            outView.text = "Allow notifications for this app, or the recorder's Start and Stop can't be shown."
+            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+        } catch (t: Throwable) { }
+    }
+
+    // Screen recorder: the Start/Stop controls are in a notification while the game runs.
     private fun addRecorder(b: LinearLayout) {
         header(b, "Screen recorder")
         toggle(b, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (and its sound, if you turn that on below), with the upscaler and effects as you see them. Applies the next time the game starts.",
-            { Recorder.enabled(this) }) { Recorder.setEnabled(this, !Recorder.enabled(this)); outView.text = "Screen recorder ${if (Recorder.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts." }
+            { Recorder.enabled(this) }) {
+            Recorder.setEnabled(this, !Recorder.enabled(this)); outView.text = "Screen recorder ${if (Recorder.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts."
+            if (Recorder.enabled(this)) needNotifications()
+        }
         if (RecAudio.supported()) toggle(b, "Record game sound", "Adds the game's sound (and the music) to the video. The first time you press Start, Android asks to allow capturing sound; a microphone permission is needed for that, but the microphone itself is not recorded.",
             { RecAudio.enabled(this) }) { RecAudio.setEnabled(this, !RecAudio.enabled(this)); outView.text = "Game sound ${if (RecAudio.enabled(this)) "ON" else "OFF"} for recordings." }
         action(b, "Video size", Recorder.resNames[Recorder.res(this)] + ". Its short side; never larger than the game's picture") { chooseFrom("Video size", Recorder.resNames, Recorder.res(this)) { Recorder.setRes(this, it) } }
