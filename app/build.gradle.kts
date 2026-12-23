@@ -13,8 +13,8 @@ android {
         manifestPlaceholders["appLabel"] = (project.findProperty("appLabel") as String?) ?: "Epinephro Dev"
         minSdk = 26
         targetSdk = 28          // low on purpose: keeps native-library loading permissive
-        versionCode = 6
-        versionName = "3.0-beta"
+        versionCode = 7
+        versionName = "3.1-beta"
         ndk { abiFilters += "arm64-v8a" }
     }
 

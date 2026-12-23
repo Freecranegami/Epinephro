@@ -1,30 +1,28 @@
-v3.0-beta
-Beta 3.0
+v3.1-beta
+Beta 3.1
 new
-Third public beta. Only the main app is attached. Package name: com.freecrane.epinephro (installs over Beta 2.0).
+Fourth public beta. Only the main app is attached. Package name: com.freecrane.epinephro (installs over Beta 3.0).
 
 Still experimental. See the README for what the app does.
 
-## Not tested yet
+## Fixed
 
-- **Screen recorder (with game sound)** and the **music player** are new and have not been tested properly. Expect rough edges and please report what you find.
-- The depth effects below (ambient occlusion, global illumination, haze, fog) were written and tuned without much testing on real games. Treat them as experimental. Depth capture is off until you turn one of them on.
+- **Pop-up (toast) crash.** Games could close when they showed a short pop-up message ("Package ... not in UID"). This is fixed.
+- **Performance overlay, on-screen gamepad and screen recorder** should work again. In games such as RDR they were never being started.
+- **Screen recorder:** it now waits for the game to draw after you tap Start in the notification, and offers to turn notifications on if Android has them blocked. Please report how it works for you.
 
-## Major changes since Beta 2.0
+## New
 
-- **Many more games run.** The app now sets a game up much more like a real install (its services, providers, package details, own storage folders, asset packs, per-engine launch). Unity and other engines start through their own launchers.
-- **Depth effects.** A new "Depth Effects" group in EpiShaders: ambient occlusion, global illumination, atmospheric haze and volumetric fog with light shafts. They use a universal depth capture from the game's own rendering (works without per-game setup, MSAA depth is not captured).
-- **More EpiShaders.** New effects (including a CRT effect from Winlator), your own LUT files (.cube and Hald), faster effects, and effects can run before the upscaler.
-- **More upscalers.** EGSR and EGSR-CAS (the app's own upscalers), SGSR Quality, MWSR, plus cheap bilinear and bicubic options. A built-in test shows what each costs on your GPU.
-- **Frame generation.** An extra engine (Win-FG) next to Lossless Scaling, with automatic HUD protection, and an even-timeline frame limiter.
-- **HDR10 output** from ordinary games, and games that already output HDR pass through untouched.
-- **Mali phones.** System driver option, Mali detection and PanVK support in the driver list.
-- **Performance overlay** is now FusionHUD: FPS with a frame-time graph, 1% / 0.01% lows, load, temperature and power.
-- **Storage.** Each game gets its own storage folders by default (games you already have keep what they had). A breakdown shows where space goes and a cleanup removes leftovers of deleted games.
-- **Display over other apps** is supported for games that float windows above other apps.
-- **Virtual gamepad** fixes, per-game override files, and the latest Guest log is saved to Epinephro/logs on the phone.
-- Fixed a crash on Android 13 (a game closing right after it starts).
-- Various improvements and fixes.
+- **Driver import can browse inside the app.** Tap Import... and choose "Browse in Epinephro" if the app closes while you pick a file. Some low-memory phones close it behind the system file picker.
+- **App crash report.** If Epinephro itself closes, reopen it and send `Epinephro/logs/latestappcrash.txt` (also under Tools and logs).
+
+## Removed
+
+- The **music player**.
+
+## Credits
+
+- The bundled Turnip driver package is built by [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers). Mesa's licence notice now ships inside the app.
 
 ## Known limits
 
