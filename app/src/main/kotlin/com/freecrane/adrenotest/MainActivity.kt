@@ -426,6 +426,18 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun chooseDriverImport() {
+        MaterialAlertDialogBuilder(this).setTitle("Import a driver")
+            .setItems(arrayOf("System file picker", "Browse in Epinephro (if the app closes while picking)")) { _, i ->
+                if (i == 0) systemDriverPicker() else {
+                    val top = android.os.Environment.getExternalStorageDirectory()
+                    val downloads = java.io.File(top, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    browseDriver(if (downloads.listFiles() != null) downloads else top)
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     // Choosing the driver inside the app: on low-memory phones Android closes the app while the system's file picker is in front.
     private fun browseDriver(dir: java.io.File) {
         val top = android.os.Environment.getExternalStorageDirectory()
@@ -439,7 +451,6 @@ class MainActivity : Activity() {
         shown.forEach { names.add(if (it.isDirectory) it.name + "/" else it.name) }
         AppReport.step(this, "driver import: browsing ${dir.path}")
         val b = MaterialAlertDialogBuilder(this).setTitle(if (dir == top) "Choose a driver (.zip or .so)" else dir.name)
-            .setNeutralButton("System picker") { _, _ -> systemDriverPicker() }
             .setNegativeButton("Cancel", null)
         if (names.isEmpty()) b.setMessage("No folders, .zip or .so files here.")
         else b.setItems(names.toTypedArray()) { _, i ->
@@ -519,9 +530,7 @@ class MainActivity : Activity() {
                     "If the game then fails to start, pick the bundled driver again."
             }
             .setNegativeButton("Import...") { _, _ ->
-                val top = android.os.Environment.getExternalStorageDirectory()
-                val downloads = java.io.File(top, android.os.Environment.DIRECTORY_DOWNLOADS)
-                browseDriver(if (downloads.listFiles() != null) downloads else top)
+                chooseDriverImport()
             }
             .setNeutralButton("Delete") { _, _ ->
                 val d = drivers[sel]
