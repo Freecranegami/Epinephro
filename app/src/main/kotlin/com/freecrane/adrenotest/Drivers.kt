@@ -112,7 +112,7 @@ object Drivers {
                 if (c.moveToFirst()) queried = c.getString(0)
             }
         } catch (t: Throwable) { }
-        val name0: String = queried ?: "driver"
+        val name0: String = queried ?: (if (uri.scheme == "file") uri.lastPathSegment else null) ?: "driver"
         AppReport.step(ctx, "driver import: reading $name0")
         val tmp = File(root(ctx), ".incoming").apply { deleteRecursively(); mkdirs() }
         try {

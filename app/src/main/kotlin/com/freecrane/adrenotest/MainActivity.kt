@@ -231,12 +231,7 @@ class MainActivity : Activity() {
             val u = if (resultCode == RESULT_OK) data?.data else null
             AppReport.step(this, "driver import: file picker closed, ${if (u != null) "a file was chosen" else "nothing chosen"}")
             if (u != null) {
-                outView.text = "Importing the driver..."
-                Thread {
-                    val msg = Drivers.import(this, u)
-                    AppReport.step(this, "driver import finished: ${msg.substringBefore('\n')}")
-                    runOnUiThread { outView.text = msg }
-                }.start()
+                importDriver(u)
             }
             return
         }
@@ -422,6 +417,46 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun importDriver(u: Uri) {
+        outView.text = "Importing the driver..."
+        Thread {
+            val msg = Drivers.import(this, u)
+            AppReport.step(this, "driver import finished: ${msg.substringBefore('\n')}")
+            runOnUiThread { outView.text = msg }
+        }.start()
+    }
+
+    // Choosing the driver inside the app: on low-memory phones Android closes the app while the system's file picker is in front.
+    private fun browseDriver(dir: java.io.File) {
+        val top = android.os.Environment.getExternalStorageDirectory()
+        val all = dir.listFiles()
+        if (all == null) { systemDriverPicker(); return }
+        val shown = all.filter { !it.name.startsWith(".") && (it.isDirectory || it.name.endsWith(".zip", true) || it.name.endsWith(".so", true)) }
+            .sortedWith(compareBy<java.io.File>({ !it.isDirectory }, { it.name.lowercase() }))
+        val up = if (dir != top) dir.parentFile else null
+        val names = ArrayList<String>()
+        if (up != null) names.add("\u2191 Up a folder")
+        shown.forEach { names.add(if (it.isDirectory) it.name + "/" else it.name) }
+        AppReport.step(this, "driver import: browsing ${dir.path}")
+        val b = MaterialAlertDialogBuilder(this).setTitle(if (dir == top) "Choose a driver (.zip or .so)" else dir.name)
+            .setNeutralButton("System picker") { _, _ -> systemDriverPicker() }
+            .setNegativeButton("Cancel", null)
+        if (names.isEmpty()) b.setMessage("No folders, .zip or .so files here.")
+        else b.setItems(names.toTypedArray()) { _, i ->
+            if (up != null && i == 0) browseDriver(up)
+            else {
+                val f = shown[i - (if (up != null) 1 else 0)]
+                if (f.isDirectory) browseDriver(f) else importDriver(Uri.fromFile(f))
+            }
+        }
+        b.show()
+    }
+
+    private fun systemDriverPicker() {
+        AppReport.step(this, "driver import: opening the file picker")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, driverRequest)
+    }
+
     private fun appReport() {
         Thread {
             val ok = AppReport.write(applicationContext)
@@ -484,12 +519,9 @@ class MainActivity : Activity() {
                     "If the game then fails to start, pick the bundled driver again."
             }
             .setNegativeButton("Import...") { _, _ ->
-                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                }
-                AppReport.step(this, "driver import: opening the file picker")
-                startActivityForResult(i, driverRequest)
+                val top = android.os.Environment.getExternalStorageDirectory()
+                val downloads = java.io.File(top, android.os.Environment.DIRECTORY_DOWNLOADS)
+                browseDriver(if (downloads.listFiles() != null) downloads else top)
             }
             .setNeutralButton("Delete") { _, _ ->
                 val d = drivers[sel]
