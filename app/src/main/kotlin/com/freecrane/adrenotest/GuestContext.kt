@@ -18,8 +18,12 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
     // PendingIntent.get*() hands the context's package name to the system as "the sender", and the system only accepts the
     // caller's real one (ours): a game's notification buttons otherwise die with "not allowed to send as package".
     override fun getPackageName(): String {
+        // The same goes for a toast's window: with the game's name Android throws "Package ... not in UID" and the game dies.
         val st = Throwable().stackTrace
-        for (i in 0 until minOf(st.size, 5)) if (st[i].className == "android.app.PendingIntent") return HostApp.instance.packageName
+        for (i in 0 until minOf(st.size, 10)) {
+            val c = st[i].className
+            if ((c == "android.app.PendingIntent" && i < 5) || c.startsWith("android.widget.Toast")) return HostApp.instance.packageName
+        }
         return g.pkg
     }
     override fun getApplicationInfo(): ApplicationInfo = g.ai

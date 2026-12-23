@@ -15,6 +15,8 @@ object MainGuard {
             // Android's own property cache can count one "uncork" too many after the package caches were refreshed (seen on Android 13); the
             // message is harmless and only the assertion kills the process, so it is skipped
             if (e is AssertionError && (e.message ?: "").contains("cork underflow")) return true
+            // a toast that Android refuses because it carries the game's package name: the pop-up is lost, the game carries on
+            if (e is SecurityException && (e.message ?: "").contains("not in UID") && t.stackTrace.any { it.className == "android.widget.ToastPresenter" }) return true
             if (e is ClassCastException) {
                 val m = e.message ?: ""
                 if (m.contains("play/core") || m.contains("play.core") || e.stackTrace.any { it.methodName.contains("showReviewDialog") }) return true

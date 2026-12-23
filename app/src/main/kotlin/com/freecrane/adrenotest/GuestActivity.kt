@@ -40,7 +40,8 @@ class GuestActivity : Activity() {
     override fun getResources(): Resources = if (ready) guestRes else super.getResources()
     override fun getAssets(): AssetManager = if (ready) guestRes.assets else super.getAssets()
     override fun getApplicationInfo(): ApplicationInfo = if (ready) guestAi else super.getApplicationInfo()
-    override fun getPackageName(): String = if (ready) guestPkg else super.getPackageName()
+    override fun getPackageName(): String =
+        if (ready && Throwable().stackTrace.take(10).none { it.className.startsWith("android.widget.Toast") }) guestPkg else super.getPackageName()
     override fun getPackageCodePath(): String = if (ready) guestApk.path else super.getPackageCodePath()
     override fun getPackageResourcePath(): String = if (ready) guestApk.path else super.getPackageResourcePath()
     override fun getClassLoader(): ClassLoader = if (ready) guestLoader else super.getClassLoader()
