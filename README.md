@@ -159,6 +159,7 @@ This project stands on other people's work. Each file keeps its own licence head
 - [ANGLE](https://chromium.googlesource.com/angle/angle) by The ANGLE Project authors / Google (BSD-3-Clause), prebuilt by [abnormalmaps](https://github.com/abnormalmaps/build-angle)
 - [libadrenotools](https://github.com/bylaws/libadrenotools) by bylaws (loads custom Vulkan drivers without root)
 - [Mesa / Turnip](https://docs.mesa3d.org/drivers/freedreno.html) and the freedreno developers (the open-source Adreno Vulkan driver)
+- [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers), who built the Turnip driver package bundled with the app
 
 **Upscalers**
 - [Snapdragon Game Super Resolution](https://github.com/SnapdragonGameStudios/snapdragon-gsr) by Qualcomm Innovation Center (BSD-3-Clause)
@@ -203,7 +204,7 @@ Third-party code keeps its own licence, and each file keeps its header. Everythi
 | Khronos licences | SPIRV-Headers and the Vulkan headers |
 | GPL-2.0-or-later (or "GPL", no version given) | the bundled CRT shaders Geom, cgwg, Caligari, CRT-Pi, zfast_crt, Easymode and Aperture. A "later version" or an unspecified version can be used under the GPL-3.0, which is why they can ship inside a GPL-3.0 app |
 
-Custom Vulkan drivers (Qualcomm or Turnip packages) and the games themselves are **not** part of Epinephro and are not covered by this licence. Turnip is part of [Mesa](https://docs.mesa3d.org/license.html) (MIT); Qualcomm's driver is Qualcomm's proprietary software and comes from the driver package you choose, not from this repository.
+The app bundles one Turnip driver package, built by [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers) (that repository is listed as GPL-3.0). Its Mesa licence notice is in [`app/src/main/assets/licenses`](app/src/main/assets/licenses/mesa-turnip-MIT.txt) and ships inside the APK. Drivers you import yourself and the games are **not** part of Epinephro and are not covered by this licence. Turnip is part of [Mesa](https://docs.mesa3d.org/license.html) (MIT); Qualcomm's driver is Qualcomm's proprietary software and comes from the driver package you choose, not from this repository.
 
 ## ⚖️ Disclaimer
 
