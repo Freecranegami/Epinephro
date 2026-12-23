@@ -113,6 +113,7 @@ object Drivers {
             }
         } catch (t: Throwable) { }
         val name0: String = queried ?: "driver"
+        AppReport.step(ctx, "driver import: reading $name0")
         val tmp = File(root(ctx), ".incoming").apply { deleteRecursively(); mkdirs() }
         try {
             val head = ByteArray(4)

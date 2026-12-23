@@ -229,10 +229,12 @@ class MainActivity : Activity() {
         }
         if (requestCode == driverRequest) {
             val u = if (resultCode == RESULT_OK) data?.data else null
+            AppReport.step(this, "driver import: file picker closed, ${if (u != null) "a file was chosen" else "nothing chosen"}")
             if (u != null) {
                 outView.text = "Importing the driver..."
                 Thread {
                     val msg = Drivers.import(this, u)
+                    AppReport.step(this, "driver import finished: ${msg.substringBefore('\n')}")
                     runOnUiThread { outView.text = msg }
                 }.start()
             }
@@ -420,6 +422,13 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun appReport() {
+        Thread {
+            val ok = AppReport.write(applicationContext)
+            runOnUiThread { outView.text = if (ok) "Saved to Epinephro/logs/latestappcrash.txt on the phone's storage. Send that file." else "Couldn't save it: allow storage access for Epinephro." }
+        }.start()
+    }
+
     private fun copyLog() {
         Thread {
             val text = readLog(700)
@@ -479,6 +488,7 @@ class MainActivity : Activity() {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
                 }
+                AppReport.step(this, "driver import: opening the file picker")
                 startActivityForResult(i, driverRequest)
             }
             .setNeutralButton("Delete") { _, _ ->
@@ -1503,6 +1513,7 @@ class MainActivity : Activity() {
         action(box, "Guest log", "Copies the game's log: send this when something is wrong") { GuestLog.copy(this, outView) }
         action(box, "Show log", "The last lines of the phone's log, here") { showLog() }
         action(box, "Copy log", "The last 700 lines to the clipboard") { copyLog() }
+        action(box, "App crash report", "If Epinephro itself closed: saves why, to send") { appReport() }
     }
 
     private fun diagPage(box: LinearLayout) {

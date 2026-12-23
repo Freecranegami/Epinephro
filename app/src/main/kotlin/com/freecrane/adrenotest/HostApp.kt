@@ -72,6 +72,11 @@ class HostApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // the app's own process only: games have their own log
+        if (!File("/proc/self/cmdline").let { try { it.readText().trimEnd('\u0000').contains(':') } catch (t: Throwable) { true } }) {
+            AppReport.install(this)
+            Thread { AppReport.write(this) }.also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY }.start()
+        }
         if (inGuestProcess()) {
             if (!Tweaks.light(this)) {
                 GuestLogFile.start(this)   // light mode: no log capture to a file
