@@ -40,14 +40,14 @@ object Epi {
             Effect("MagicBloom", "Bloom (Magic, with lens dirt)", "A softer, wider glow"),
             Effect("Vignette", "Vignette", "Darkens the corners"))),
         Group("Depth Effects", listOf(
-            Effect("EpiAO", "Ambient occlusion", "Soft contact shading in creases and under objects, from the game's own depth"),
-            Effect("EpiGI", "Global illumination", "Colour bounce: surfaces pick up the colour of the light around them, and shaded places are lit by brighter surroundings"),
-            Effect("EpiHaze", "Atmospheric haze", "Distant scenery fades toward the colour of the air, with less colour and contrast; optional horizon glow on the sky"),
-            Effect("EpiFog", "Volumetric fog", "Drifting fog that is thicker with distance and near the ground, with light shafts through it. All depth effects turn on Depth capture by themselves and do nothing if the game's depth can't be captured"))),
+            Effect("EpiAO", "SSAO (screen-space ambient occlusion)", "Darkens creases, corners and places where things touch. It compares each pixel's depth with 8 points around it at half resolution and averages over frames. Uses depth only, no ray tracing"),
+            Effect("EpiGI", "Colour-bounce GI (depth-aware blur)", "A cheap stand-in for global illumination, not ray traced. It shrinks the picture to 1/16, blurs it between areas at a similar depth, then tints each pixel with that surrounding light and lifts dark spots next to bright ones"),
+            Effect("EpiHaze", "Aerial perspective haze", "Uses depth to fade far scenery toward the colour of the sky, with less colour and contrast. Optional glow at the horizon"),
+            Effect("EpiFog", "Depth fog with god rays", "Fog that thickens with distance and toward the bottom of the screen, and drifts slowly. Light shafts come from checking how much open sky lies between each pixel and the brightest patch of sky, so trees and buildings cast them. A screen effect, not true volumetric fog"))),
         Group("Style", listOf(
-            Effect("Cartoon", "Cartoon", "Draws dark outlines"),
-            Effect("WinlatorCRT", "CRT: Winlator", "The CRT filter of Winlator Bionic: slight colour fringe and fine grid lines"))),
-        Group("RetroArch CRT", listOf(
+            Effect("Cartoon", "Cartoon", "Draws dark outlines"))),
+        Group("CRT", listOf(
+            Effect("WinlatorCRT", "CRT: Winlator", "The CRT filter of Winlator Bionic: slight colour fringe and fine grid lines"),
             Effect("zfast_crt", "CRT: zfast (light)", "Cheapest CRT look, scanlines"),
             Effect("CRTEasymode", "CRT: Easymode", "Scanlines and mask"),
             Effect("CRTLottes", "CRT: Lottes", "Classic CRT with bloom"),

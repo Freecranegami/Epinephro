@@ -540,6 +540,97 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ----- downloading drivers from GitHub -----
+
+    private fun chooseDriverRepo() {
+        val repos = DriverRepo.list(this)
+        val items = repos.map { "${it.title}\n${it.path}" } + "+ Add a repository"
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (Drivers.isMali()) "Download drivers (these are for Adreno GPUs)" else "Download drivers")
+            .setItems(items.toTypedArray()) { _, i -> if (i < repos.size) listDrivers(repos[i]) else addDriverRepo() }
+            .setNegativeButton("Cancel", null)
+        if (repos.any { !it.builtIn }) b.setNeutralButton("Remove a repository") { _, _ ->
+            val own = repos.filter { !it.builtIn }
+            MaterialAlertDialogBuilder(this).setTitle("Remove which repository?")
+                .setItems(own.map { it.path }.toTypedArray()) { _, i -> DriverRepo.remove(this, own[i].path); chooseDriverRepo() }
+                .setNegativeButton("Cancel", null).show()
+        }
+        b.show()
+    }
+
+    private fun addDriverRepo() {
+        val input = android.widget.EditText(this).apply { hint = "owner/name or a github.com link"; setSingleLine() }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(label("A driver is code that runs inside your games. Only add repositories you trust.", 12f, cSub))
+        }
+        MaterialAlertDialogBuilder(this).setTitle("Add a repository").setView(wrap)
+            .setPositiveButton("Add") { _, _ ->
+                val path = DriverRepo.parse(input.text.toString())
+                if (path == null) outView.text = "That isn't a GitHub repository. Type it as owner/name."
+                else { DriverRepo.add(this, path); chooseDriverRepo() }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun listDrivers(repo: DriverRepo.Repo) {
+        var cancelled = false
+        val wait = MaterialAlertDialogBuilder(this).setTitle(repo.title).setMessage("Looking for drivers...")
+            .setNegativeButton("Cancel") { _, _ -> cancelled = true }.setCancelable(false).show()
+        Thread {
+            val found = try { Result.success(DriverRepo.assets(repo.path)) } catch (t: Throwable) { Result.failure(t) }
+            runOnUiThread {
+                if (cancelled || isFinishing || isDestroyed) return@runOnUiThread
+                wait.dismiss()
+                val list = found.getOrNull()
+                if (list == null || list.isEmpty()) {
+                    val why = found.exceptionOrNull()?.let { if (it is java.io.IOException) "Couldn't reach GitHub. Check the internet connection." else it.message }
+                        ?: "This repository has no driver .zip files in its releases."
+                    MaterialAlertDialogBuilder(this).setTitle(repo.title).setMessage(why)
+                        .setPositiveButton("Back") { _, _ -> chooseDriverRepo() }.setNegativeButton("Close", null).show()
+                } else {
+                    val items = list.map { "${it.name.removeSuffix(".zip")}\n${it.tag} · ${Caches.fmt(it.size)}" }.toTypedArray()
+                    MaterialAlertDialogBuilder(this).setTitle(repo.title)
+                        .setItems(items) { _, i -> downloadDriver(list[i]) }
+                        .setPositiveButton("Back") { _, _ -> chooseDriverRepo() }.setNegativeButton("Close", null).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadDriver(a: DriverRepo.Asset) {
+        if (driverDownloading) { outView.text = "A driver is already downloading."; return }
+        driverDownloading = true
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply { isIndeterminate = true }
+        val wrap = LinearLayout(this).apply {
+            setPadding(dp(24), dp(16), dp(24), 0)
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("Downloading ${a.name.removeSuffix(".zip")}").setView(wrap)
+            .setNegativeButton("Cancel") { _, _ -> cancelled.set(true) }.setCancelable(false).show()
+        val app = applicationContext
+        Thread {
+            var added: Drivers.Info? = null
+            val msg = DriverRepo.install(app, a, { cancelled.get() }, { p -> runOnUiThread { bar.setProgressCompat(p, true) } }) { added = it }
+            runOnUiThread {
+                driverDownloading = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                dialog.dismiss()
+                val d = added
+                if (d == null) outView.text = msg
+                else MaterialAlertDialogBuilder(this).setTitle("Driver added")
+                    .setMessage(d.label + if (d.minApi > android.os.Build.VERSION.SDK_INT) "\n\nWarning: it asks for Android API ${d.minApi} and this phone has ${android.os.Build.VERSION.SDK_INT}." else "")
+                    .setPositiveButton("Use it") { _, _ ->
+                        Drivers.select(this, d.id); outView.text = "Driver: ${d.label}\nApplies the next time the game starts. If the game then fails to start, pick the bundled driver again."; refreshPage()
+                    }
+                    .setNegativeButton("Not now", null).show()
+            }
+        }.start()
+    }
+    private var driverDownloading = false
+
     private fun toggleFocusGuard(out: TextView) {
         val on = !FocusGuard.enabled(this)
         FocusGuard.set(this, on)
@@ -557,7 +648,7 @@ class MainActivity : Activity() {
     private fun toggleDepthCap(out: TextView) {
         val on = !Tweaks.depthCap(this)
         Tweaks.setDepthCap(this, on)
-        out.text = if (on) "Depth capture ON: the layer keeps a copy of the game's scene depth for effects such as Epi AO. Costs some memory bandwidth; games with multisampled depth are not captured. It is also switched on by itself when a depth effect is enabled. Applies the next time the game starts."
+        out.text = if (on) "Depth capture ON: the layer keeps a copy of the game's scene depth for the depth effects. Costs some memory bandwidth; games with multisampled depth are not captured. It is also switched on by itself when a depth effect is enabled. Applies the next time the game starts."
                    else "Depth capture OFF (stays on while a depth effect is enabled). Applies the next time the game starts."
     }
 
@@ -1111,28 +1202,28 @@ class MainActivity : Activity() {
     private fun addGraphics(b: LinearLayout) {
         group(b, "Picture") { g ->
             val rw = Tweaks.resW(this); val rh = Tweaks.resH(this)
-            action(g, "Resolution", if (rw > 0 && rh > 0) "$rw x $rh" else "Native") { chooseResolution(outView) }
-            toggle(g, "Stretch to fit", "Off keeps the picture's ratio with black bars", { Tweaks.stretch(this) }) { toggleStretch(outView) }
-            toggle(g, "Steady resolution", "Stops the game's dynamic resolution from dropping", { Tweaks.drsLock(this) }) { toggleDrs(outView) }
+            action(g, "Resolution", (if (rw > 0 && rh > 0) "$rw x $rh" else "Native") + ". The game is told the screen is this size, so a smaller one means fewer pixels to draw") { chooseResolution(outView) }
+            toggle(g, "Stretch to fit", "Scales the picture to fill the whole screen even if its shape differs. Off: keeps the shape, with black bars", { Tweaks.stretch(this) }) { toggleStretch(outView) }
+            toggle(g, "Steady resolution", "For games that lower their resolution when the GPU is busy. The game is shown GPU frame times 8 times shorter than they really are, so it stays at its largest size. Only works if the game times itself with Vulkan GPU timestamps. The frame rate can drop in heavy scenes.", { Tweaks.drsLock(this) }) { toggleDrs(outView) }
         }
         // each upscaler's own settings are shown only while it is the one chosen (their stored values are kept either way)
         val up = Tweaks.upscaler(this)
         group(b, "Upscaling") { g ->
-            action(g, "Upscaler", Tweaks.upscalers[up].substringBefore(" (")) { chooseUpscaler(outView) }
+            action(g, "Upscaler", Tweaks.upscalers[up].substringBefore(" (") + ". Enlarges a smaller game picture to fill the screen") { chooseUpscaler(outView) }
             if (up == 5 || up == 6) {
                 egsrPresets(g)
-                action(g, "EGSR tuning", "boost, limit, edge, compare split") { chooseEpiSr2(outView) }
+                action(g, "EGSR tuning", "Edge strength and limits, texture sharpness, split-screen compare") { chooseEpiSr2(outView) }
             }
-            if (up == 6) action(g, "CAS strength", "${Tweaks.casPercent(this)} %") { chooseCas(outView) }
+            if (up == 6) action(g, "CAS strength", "${Tweaks.casPercent(this)} %. Sharpens soft detail after the upscale, skips flat areas") { chooseCas(outView) }
             if (up == 2) {
-                action(g, "RCAS sharpness", "${Tweaks.rcasPercent(this)} %") { chooseRcas(outView) }
+                action(g, "RCAS sharpness", "${Tweaks.rcasPercent(this)} %. FSR 1's second pass; 0 % skips it") { chooseRcas(outView) }
                 toggle(g, ad("FSR half precision"), "Runs the FSR upscale in 16-bit maths, which is faster on Adreno GPUs. Turn it off if the picture shows odd colours or noise. Applies the next time the game starts.",
                     { Tweaks.fsrHalf(this) }) { Tweaks.setFsrHalf(this, !Tweaks.fsrHalf(this)); outView.text = "FSR half precision ${if (Tweaks.fsrHalf(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             }
             if (Prefs.scope == null) action(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         }
         group(b, "Display") { g ->
-            action(g, "Frame pacing", if (Tweaks.pace(this) == 0) "Off" else "${Tweaks.pace(this)} fps, evenly spaced") { choosePace() }
+            action(g, "Frame pacing", if (Tweaks.pace(this) == 0) "Off. Can hold frames back to even intervals, which reduces stutter" else "${Tweaks.pace(this)} fps. Frames are held back to even intervals") { choosePace() }
             toggle(g, "HDR10 output (experimental)", "Games with their own HDR output are passed through as they are. Other games get a light expansion to HDR10: brighter highlights, wider colours", { Tweaks.hdr(this) }) { toggleHdr(outView); refreshPage() }
             if (Tweaks.hdr(this)) {
                 action(g, "HDR paper white", "${Tweaks.hdrWhite(this)} nits") { chooseHdrWhite() }
@@ -1140,7 +1231,7 @@ class MainActivity : Activity() {
             }
         }
         advanced(b, "graphics", "Shading rate, sustained performance, pipeline cache") { g ->
-            action(g, ad("Variable-rate shading (experimental)"), Tweaks.vrsModes[Tweaks.vrs(this)]) { chooseVrs() }
+            action(g, ad("Variable-rate shading (experimental)"), Tweaks.vrsModes[Tweaks.vrs(this)] + ". Shades see-through effects (smoke, glows, fog) in small blocks to save GPU work") { chooseVrs() }
             toggle(g, "Sustained performance", "Asks the phone for steady speed instead of short bursts that then throttle (if it has the mode) and gives the render thread a little more priority. Applies the next time the game starts.",
                 { Tweaks.sustained(this) }) { Tweaks.setSustained(this, !Tweaks.sustained(this)) }
             toggle(g, "Pipeline cache", "Keeps the shader work the driver has done between sessions, so areas stutter less the second time. Applies the next time the game starts.",
@@ -1215,8 +1306,8 @@ class MainActivity : Activity() {
             }
         }
         group(b, "Depth capture") { g ->
-            toggle(g, "Depth capture", "Lets effects use the game's depth (Epi AO). Experimental, off by default", { Tweaks.depthCap(this) }) { toggleDepthCap(outView); refreshPage() }
-            if (Tweaks.depthCap(this)) toggle(g, "Depth capture: half size", "Copy the depth at half size to save memory bandwidth. Try it if frame times suffer", { Tweaks.depthHalf(this) }) { toggleDepthHalf(outView) }
+            toggle(g, "Depth capture", "The game already works out how far away each pixel is (its depth buffer). This keeps the main scene's copy each frame and gives it to the depth effects, which turn it on by themselves. Costs memory bandwidth; does not work if the game's depth is multisampled (MSAA). Experimental.", { Tweaks.depthCap(this) }) { toggleDepthCap(outView); refreshPage() }
+            if (Tweaks.depthCap(this)) toggle(g, "Depth capture: half size", "Copies depth at half width and height, a quarter of the data. Edges in SSAO and GI get slightly softer. Try it if frame times suffer", { Tweaks.depthHalf(this) }) { toggleDepthHalf(outView) }
         }
     }
 
@@ -1405,26 +1496,34 @@ class MainActivity : Activity() {
         group(b, "Driver") { g ->
             val drv = try { Drivers.list(this).firstOrNull { it.id == Drivers.selectedId(this) }?.label } catch (t: Throwable) { null }
             action(g, "Vulkan driver", drv ?: "Bundled") { chooseDriver(outView) }
-            action(g, ad("Turnip render mode"), Tweaks.tuModes[Tweaks.tuMode(this)].substringBefore(" (")) { chooseTurnipMode(outView) }
+            action(g, ad("Turnip render mode"), Tweaks.tuModes[Tweaks.tuMode(this)].substringBefore(" (") + ". GMEM draws the screen in tiles, Sysmem straight into memory") { chooseTurnipMode(outView) }
             toggle(g, "OpenGL ES via ANGLE", "For games that use OpenGL ES instead of Vulkan: translates it to Vulkan so it runs on the custom driver and the layer. Experimental. The first start afterwards rewrites the game's libraries.",
                 { Tweaks.angle(this) }) { Tweaks.setAngle(this, !Tweaks.angle(this)) }
         }
+        val download = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Download drivers"; isAllCaps = false; textSize = 16f
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.MAGENTA)
+            setTextColor(android.graphics.Color.WHITE)
+            cornerRadius = dp(28)
+            setOnClickListener { chooseDriverRepo() }
+        }
+        b.addView(download, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(12) })
         group(b, "If a game misbehaves") { g ->
             toggle(g, "Game's own storage folders", "Gives the game its own files, cache, databases and preferences like a real install, instead of sharing this app's. Saves a game kept in the shared folders before are not seen with this on; turn it off to get them back.",
                 { Tweaks.gpaths(this) }) { Tweaks.setGpaths(this, !Tweaks.gpaths(this)); outView.text = "Game storage folders ${if (Tweaks.gpaths(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             toggle(g, "Google service stubs + startup providers", "Tells the game Google Play Services and the Play Store are not installed, and starts the game's own startup libraries (Firebase, ads, analytics) the way Android would. Turn off if a game works worse with it.",
                 { Tweaks.stubs(this) }) { Tweaks.setStubs(this, !Tweaks.stubs(this)); outView.text = "Google service stubs ${if (Tweaks.stubs(this)) "ON" else "OFF"}. Applies the next time the game starts." }
-            toggle(g, "Focus guard", "Keeps the game running when the notification shade opens", { FocusGuard.enabled(this) }) { toggleFocusGuard(outView) }
+            toggle(g, "Focus guard", "The game is not told it lost focus, so it keeps running when the notification shade opens", { FocusGuard.enabled(this) }) { toggleFocusGuard(outView) }
             action(g, "Display over other apps", if (DrawOver.allowed(this)) "Allowed: games can float windows above other apps" else "Not allowed: tap to allow (some games need it)") { try { startActivity(DrawOver.settings(this)) } catch (_: Throwable) { } }
         }
         group(b, "Spoofing") { g ->
-            action(g, ad("GPU spoof"), GpuSpoof.presets[GpuSpoof.index(this)].label) { chooseGpu(outView) }
-            action(g, "CPU spoof", GpuSpoof.cpus[GpuSpoof.cpuIndex(this)].label) { chooseCpu(outView) }
-            action(g, "Device spoof", GpuSpoof.devices[GpuSpoof.deviceIndex(this)].label) { chooseDevice(outView) }
+            action(g, ad("GPU spoof"), GpuSpoof.presets[GpuSpoof.index(this)].label + ". The game is told it has this GPU; the real one still draws") { chooseGpu(outView) }
+            action(g, "CPU spoof", GpuSpoof.cpus[GpuSpoof.cpuIndex(this)].label + ". The game reads this chip's name; speed is unchanged") { chooseCpu(outView) }
+            action(g, "Device spoof", GpuSpoof.devices[GpuSpoof.deviceIndex(this)].label + ". The game sees this phone model; also sets the matching GPU and CPU") { chooseDevice(outView) }
         }
         advanced(b, "driver", "Environment variables, light mode, GPU trace") { g ->
             action(g, if (Drivers.isMali()) "Driver environment variables (PANVK_* for PanVK; TU_* is Adreno)" else "Turnip environment variables", Tweaks.tuExtra(this).lines().count { it.contains('=') }.let { if (it == 0) "None" else "$it set" }) { editTurnipEnv(outView) }
-            toggle(g, "Light mode", "No diagnostics, best performance. Turn it OFF to record a Guest log for a bug report", { Tweaks.light(this) }) { toggleLight(outView) }
+            toggle(g, "Light mode", "Leaves out Epinephro's logging hooks, so the game calls the driver directly. Turn it off to record a Guest log for a bug report", { Tweaks.light(this) }) { toggleLight(outView) }
             toggle(g, ad("GPU command trace (experimental)"), "Records what the GPU driver asks the kernel to do, to compare Turnip with the Qualcomm driver. Needs Light mode OFF", { Tweaks.kgslTrace(this) }) { toggleKgslTrace(outView) }
         }
         group(b, "Cache") { addCaches(it) }

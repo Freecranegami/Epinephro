@@ -105,7 +105,7 @@ object Drivers {
     private fun safeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60).ifEmpty { "driver" }
 
     // Imports a driver zip (meta.json + library files) or a bare .so. Returns a message for the user.
-    fun import(ctx: Context, uri: Uri): String {
+    fun import(ctx: Context, uri: Uri, onImported: (Info) -> Unit = {}): String {
         var queried: String? = null
         try {
             ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -166,6 +166,7 @@ object Drivers {
             dest.deleteRecursively()
             if (!tmp.renameTo(dest)) return "Couldn't store the driver."
             val info = read(dest, id, false) ?: return "The driver was stored but can't be read back."
+            onImported(info)
             val warn = if (minApi > Build.VERSION.SDK_INT) "\nWarning: it asks for Android API $minApi and this phone has ${Build.VERSION.SDK_INT}." else ""
             return "Imported: ${info.label}$warn\nPick it in the Drivers list and press Use. It applies the next time the game starts."
         } catch (t: Throwable) {
