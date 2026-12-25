@@ -701,54 +701,6 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun choosePerfMode() {
-        val names = PerfOverlay.sizes.map { it.second }.toTypedArray()
-        MaterialAlertDialogBuilder(this).setTitle("Overlay size")
-            .setSingleChoiceItems(names, PerfOverlay.sizes.indexOfFirst { it.first == PerfOverlay.size(this) }.coerceAtLeast(0)) { d, which ->
-                PerfOverlay.setSize(this, PerfOverlay.sizes[which].first); d.dismiss(); refreshPage()
-                outView.text = "Overlay size: ${names[which]}. In the game, tap the card to cycle Full, Tiles, Pill, Minimal and Mega, drag it to move it, and long-press it to lock its place. Values the phone doesn't let apps read are left out. Applies the next time the game starts."
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun chooseHdrWhite() {
-        val names = Tweaks.hdrWhites.map { "$it nits" + if (it == 200) " (default)" else "" }.toTypedArray()
-        MaterialAlertDialogBuilder(this).setTitle("HDR paper white")
-            .setSingleChoiceItems(names, Tweaks.hdrWhites.indexOf(Tweaks.hdrWhite(this)).coerceAtLeast(0)) { d, which ->
-                Tweaks.setHdrWhite(this, Tweaks.hdrWhites[which]); d.dismiss(); refreshPage()
-                outView.text = "HDR paper white: ${names[which]}. How bright an SDR white becomes. Raise it if the picture looks dim next to normal SDR, lower it to save battery. Applies the next time the game starts."
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun chooseHdrBoost() {
-        val names = Tweaks.hdrBoosts.map { if (it == 0) "Off (colours and brightness as SDR)" else "$it %" }.toTypedArray()
-        MaterialAlertDialogBuilder(this).setTitle("HDR highlight boost")
-            .setSingleChoiceItems(names, Tweaks.hdrBoosts.indexOf(Tweaks.hdrBoost(this)).coerceAtLeast(0)) { d, which ->
-                Tweaks.setHdrBoost(this, Tweaks.hdrBoosts[which]); d.dismiss(); refreshPage()
-                outView.text = "HDR highlight boost: ${names[which]}. How far the brightest parts (sun, lights, glows) are pushed towards the screen's peak. Dark and mid tones are left alone. Applies the next time the game starts."
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun chooseResolution(out: TextView) {
-        val (sw, sh) = Tweaks.screenSize(this)
-        val pcts = intArrayOf(100, 90, 80, 75, 66, 50)
-        fun sized(p: Int) = Pair((sw * p / 100) / 2 * 2, (sh * p / 100) / 2 * 2)
-        val labels = (pcts.map { p -> val (w, h) = sized(p); if (p == 100) "Native ($sw x $sh)" else "$p% ($w x $h)" } + "Custom...").toTypedArray()
-        val cw = Tweaks.resW(this); val ch = Tweaks.resH(this)
-        val cur = if (cw <= 0) 0 else pcts.indices.firstOrNull { sized(pcts[it]) == Pair(cw, ch) } ?: pcts.size
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Game resolution (screen is $sw x $sh)")
-            .setSingleChoiceItems(labels, cur) { d, which ->
-                d.dismiss()
-                if (which < pcts.size) {
-                    val (w, h) = if (pcts[which] == 100) Pair(0, 0) else sized(pcts[which])
-                    Tweaks.setRes(this, w, h)
-                    out.text = (if (w == 0) "Resolution: native." else "Resolution: $w x $h, scaled up to the screen (the game is told the screen is that size).") +
-                        " Applies the next time the game starts. If the game misbehaves, set it back to Native."
-                } else customResolution(out, sw, sh)
-            }
-            .show()
-    }
-
     private fun customResolution(out: TextView, sw: Int, sh: Int) {
         val wBox = android.widget.EditText(this).apply { hint = "width"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(Tweaks.resW(this@MainActivity).takeIf { it > 0 }?.toString() ?: "") }
@@ -783,18 +735,6 @@ class MainActivity : Activity() {
                     "or the game's own resolution option) the picture is upscaled to the screen. " +
                     (if (Tweaks.resW(this) <= 0 && which != 6) "With Resolution on Native it only works if the game itself is set below the screen size. " else "") +
                     "Applies the next time the game starts. If the screen goes black, turn the upscaler off."
-            }
-            .show()
-    }
-
-    private fun chooseTurnipMode(out: TextView) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Turnip render mode")
-            .setSingleChoiceItems(Tweaks.tuModes.toTypedArray(), Tweaks.tuMode(this)) { d, which ->
-                Tweaks.setTuMode(this, which)
-                d.dismiss()
-                out.text = "Turnip render mode: ${Tweaks.tuModes[which]}. Sets TU_DEBUG for the Turnip driver only (the Qualcomm drivers ignore it). " +
-                    "Applies the next time the game starts. If the game glitches or runs slower, set it back to Auto."
             }
             .show()
     }
@@ -951,18 +891,6 @@ class MainActivity : Activity() {
                 out.text = "Lossless Scaling: ${if (Tweaks.lsfgQuality(this)) "quality" else "performance"} mode, flow scale ${"%.2f".format(java.util.Locale.US, bar.progress * 0.05)}. Applies the next time the game starts."
             }
             .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun chooseFgEngine(out: TextView) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Frame generation engine")
-            .setSingleChoiceItems(Tweaks.fgEngines.toTypedArray(), Tweaks.fgEngine(this)) { d, which ->
-                Tweaks.setFgEngine(this, which)
-                d.dismiss()
-                out.text = "Frame generation engine: ${Tweaks.fgEngines[which]}. Each engine has its own settings below. Applies the next time the game starts."
-                refreshPage()
-            }
             .show()
     }
 
@@ -1207,12 +1135,115 @@ class MainActivity : Activity() {
         c.addView(sw)
     }
 
+    // The one bold element of a page: a whole feature's on/off, filled with the section's colour while it is on.
+    private fun mainSwitch(b: LinearLayout, title: String, sub: String?, get: () -> Boolean, flip: () -> Unit) {
+        val fill = cur.first
+        val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
+        val c = card(b, null)
+        val mc = c.parent as com.google.android.material.card.MaterialCardView
+        mc.radius = dp(28).toFloat()
+        (mc.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(8); bottomMargin = dp(8) }
+        c.setPadding(dp(22), dp(18), dp(20), dp(18))
+        val name = label(title, 18f, cText, true)
+        val info = label(sub ?: "", 13f, cSub).apply { setPadding(0, dp(3), 0, 0) }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(name); if (!sub.isNullOrEmpty()) addView(info) }
+        c.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(12) })
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf(onFill, Theme.mix(cCard, cSub, 0.25f)))
+        sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(fill, cSub))
+        fun paint(on: Boolean) {
+            mc.setCardBackgroundColor(if (on) fill else cCard)
+            name.setTextColor(if (on) onFill else cText)
+            info.setTextColor(if (on) onFill else cSub)
+        }
+        var guard = false
+        sw.isChecked = get(); paint(sw.isChecked)
+        sw.setOnCheckedChangeListener { _, _ ->
+            if (guard) return@setOnCheckedChangeListener
+            holdRefresh()
+            quietly(flip)
+            guard = true; sw.isChecked = get(); guard = false
+            paint(sw.isChecked)
+            refreshPage()
+        }
+        c.isClickable = true
+        c.foreground = cardRipple(dp(28).toFloat(), dp(28).toFloat())
+        c.setOnClickListener { sw.toggle() }
+        c.addView(sw)
+    }
+
+    // A setting with a few fixed values: they are all on the row, the chosen one filled, so no dialog is needed.
+    private fun choices(b: LinearLayout, title: String, sub: String?, labels: List<String>, current: Int, perRow: Int = labels.size, onPick: (Int) -> Unit) {
+        val c = card(b, null)
+        c.orientation = LinearLayout.VERTICAL
+        c.gravity = android.view.Gravity.START
+        addRowTexts(c, title, sub)
+        val fill = cur.first
+        val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
+        labels.indices.chunked(perRow).forEachIndexed { r, items ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (i in items) {
+                val on = i == current
+                val chip = label(labels[i], 13f, if (on) onFill else cText, on).apply {
+                    gravity = android.view.Gravity.CENTER
+                    minHeight = dp(40)
+                    setPadding(dp(4), dp(6), dp(4), dp(6))
+                    background = roundBg(if (on) fill else cBar, if (on) 20 else 8)
+                    foreground = cardRipple(dp(if (on) 20 else 8).toFloat(), dp(if (on) 20 else 8).toFloat())
+                    isClickable = true; isFocusable = true; isSelected = on
+                    contentDescription = "$title: ${labels[i]}"
+                    setOnClickListener { quietly { onPick(i) }; ui.post { refreshPage() } }
+                }
+                row.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (row.childCount > 0) leftMargin = dp(3) })
+            }
+            repeat(perRow - items.size) { row.addView(android.widget.Space(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(3) }) }
+            c.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (r == 0) 10 else 3) })
+        }
+    }
+
+    // What the game will draw and what happens to it on the way to the screen, at the top of the graphics page.
+    private fun renderReadout(b: LinearLayout) {
+        val (sw, sh) = Tweaks.screenSize(this)
+        val rw = Tweaks.resW(this); val rh = Tweaks.resH(this); val up = Tweaks.upscaler(this)
+        val native = rw <= 0 || rh <= 0
+        val screen = "$sw × $sh"
+        var path = when {
+            native && up == 0 -> "the screen's own size"
+            native -> "the screen's own size, unless the game renders lower"
+            up == 0 -> "scaled to $screen without an upscaler"
+            else -> "upscaled to $screen with ${Tweaks.upscalers[up].substringBefore(" (")}"
+        }
+        if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) path += ", with frame generation"
+        val bg = if (Theme.light) 0xFF1D1B20.toInt() else cCard
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = roundBg(bg, 24); setPadding(dp(22), dp(18), dp(22), dp(18))
+            addView(label("Game resolution", 12f, 0xFFB9B5C4.toInt()))
+            addView(label(if (native) screen else "$rw × $rh", 30f, android.graphics.Color.WHITE, true))
+            addView(label(path.replaceFirstChar { it.uppercase() }, 13f, 0xFFD5D1E0.toInt()))
+        }
+        b.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+    }
+
+    private fun resolutionChoices(b: LinearLayout) {
+        val (sw, sh) = Tweaks.screenSize(this)
+        val pcts = intArrayOf(100, 90, 80, 75, 66, 50)
+        fun sized(p: Int) = Pair((sw * p / 100) / 2 * 2, (sh * p / 100) / 2 * 2)
+        val w = Tweaks.resW(this); val h = Tweaks.resH(this)
+        val at = if (w <= 0) 0 else pcts.indices.firstOrNull { sized(pcts[it]) == Pair(w, h) } ?: pcts.size
+        choices(b, "Resolution", "The game is told the screen is this size, so a smaller one means fewer pixels to draw",
+            pcts.map { if (it == 100) "Native" else "$it%" } + "Custom", at, 4) { i ->
+            if (i == pcts.size) customResolution(outView, sw, sh)
+            else { val (nw, nh) = if (pcts[i] == 100) Pair(0, 0) else sized(pcts[i]); Tweaks.setRes(this, nw, nh) }
+        }
+    }
+
     // ----- settings groups (the same code serves the defaults and a game's own page) -----
 
     private fun addGraphics(b: LinearLayout) {
+        renderReadout(b)
         group(b, "Picture") { g ->
-            val rw = Tweaks.resW(this); val rh = Tweaks.resH(this)
-            action(g, "Resolution", (if (rw > 0 && rh > 0) "$rw x $rh" else "Native") + ". The game is told the screen is this size, so a smaller one means fewer pixels to draw") { chooseResolution(outView) }
+            resolutionChoices(g)
             toggle(g, "Stretch to fit", "Scales the picture to fill the whole screen even if its shape differs. Off: keeps the shape, with black bars", { Tweaks.stretch(this) }) { toggleStretch(outView) }
             toggle(g, "Steady resolution", "For games that lower their resolution when the GPU is busy. The game is shown GPU frame times 8 times shorter than they really are, so it stays at its largest size. Only works if the game times itself with Vulkan GPU timestamps. The frame rate can drop in heavy scenes.", { Tweaks.drsLock(this) }) { toggleDrs(outView) }
         }
@@ -1233,15 +1264,17 @@ class MainActivity : Activity() {
             if (Prefs.scope == null) action(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         }
         group(b, "Display") { g ->
-            action(g, "Frame pacing", if (Tweaks.pace(this) == 0) "Off. Can hold frames back to even intervals, which reduces stutter" else "${Tweaks.pace(this)} fps. Frames are held back to even intervals") { choosePace() }
+            choices(g, "Frame pacing", "Holds frames back to even intervals, which reduces stutter. Pick a rate the game can hold (fps)",
+                Tweaks.paceFps.map { if (it == 0) "Off" else "$it" }, Tweaks.paceFps.indexOf(Tweaks.pace(this)).coerceAtLeast(0), 5) { Tweaks.setPace(this, Tweaks.paceFps[it]) }
             toggle(g, "HDR10 output (experimental)", "Games with their own HDR output are passed through as they are. Other games get a light expansion to HDR10: brighter highlights, wider colours", { Tweaks.hdr(this) }) { toggleHdr(outView); refreshPage() }
             if (Tweaks.hdr(this)) {
-                action(g, "HDR paper white", "${Tweaks.hdrWhite(this)} nits") { chooseHdrWhite() }
-                action(g, "HDR highlight boost", if (Tweaks.hdrBoost(this) == 0) "Off" else "${Tweaks.hdrBoost(this)} %") { chooseHdrBoost() }
+                choices(g, "HDR paper white", "How bright SDR white becomes, in nits", Tweaks.hdrWhites.map { "$it" }, Tweaks.hdrWhites.indexOf(Tweaks.hdrWhite(this))) { Tweaks.setHdrWhite(this, Tweaks.hdrWhites[it]) }
+                choices(g, "HDR highlight boost", "How far sun, lights and glows are pushed towards the screen's peak (%)", Tweaks.hdrBoosts.map { if (it == 0) "Off" else "$it" }, Tweaks.hdrBoosts.indexOf(Tweaks.hdrBoost(this))) { Tweaks.setHdrBoost(this, Tweaks.hdrBoosts[it]) }
             }
         }
         advanced(b, "graphics", "Shading rate, sustained performance, pipeline cache") { g ->
-            action(g, ad("Variable-rate shading (experimental)"), Tweaks.vrsModes[Tweaks.vrs(this)] + ". Shades see-through effects (smoke, glows, fog) in small blocks to save GPU work") { chooseVrs() }
+            choices(g, ad("Variable-rate shading (experimental)"), "Shades smoke, glows and fog in small blocks to save GPU work. Needs driver support",
+                Tweaks.vrsModes.map { it.substringBefore(" (") }, Tweaks.vrs(this)) { Tweaks.setVrs(this, it) }
             toggle(g, "Sustained performance", "Asks the phone for steady speed instead of short bursts that then throttle (if it has the mode) and gives the render thread a little more priority. Applies the next time the game starts.",
                 { Tweaks.sustained(this) }) { Tweaks.setSustained(this, !Tweaks.sustained(this)) }
             toggle(g, "Pipeline cache", "Keeps the shader work the driver has done between sessions, so areas stutter less the second time. Applies the next time the game starts.",
@@ -1279,10 +1312,10 @@ class MainActivity : Activity() {
     }
 
     private fun addFrameGen(b: LinearLayout, withDll: Boolean) {
-        group(b, "Frame generation") { g ->
-            toggle(g, "Frame generation (2x)", if (Tweaks.fgReady(this)) "Makes an in-between frame for every game frame (${if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling"})" else "Import Lossless.dll first, or pick the Win-FG engine",
-                { Tweaks.lsfg(this) }) { toggleLsfg(outView); refreshPage() }
-            action(g, "Frame generation engine", if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling") { chooseFgEngine(outView) }
+        mainSwitch(b, "Frame generation (2x)", if (Tweaks.fgReady(this)) "Makes an in-between frame for every game frame (${if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling"})" else "Import Lossless.dll first, or pick the Win-FG engine",
+            { Tweaks.lsfg(this) }) { toggleLsfg(outView) }
+        group(b, "Engine") { g ->
+            choices(g, "Frame generation engine", "Win-FG is built in; Lossless Scaling needs your Lossless.dll", listOf("Lossless Scaling", "Win-FG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
             if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) {
                 if (Tweaks.fgEngine(this) == 1)
                     action(g, "Win-FG settings", Tweaks.fgDescribe(this).removePrefix("Win-FG, ")) { chooseWinFg(outView) }
@@ -1299,9 +1332,9 @@ class MainActivity : Activity() {
     // ----- EpiShaders: a switch for each effect, its own settings appear underneath while it is on -----
 
     private fun addEpi(b: LinearLayout) {
-        group(b, "EpiShaders") { m ->
-            toggle(m, "EpiShaders", "Master switch: off turns every effect off without forgetting your choices",
-                { Epi.master(this) }) { Epi.setMaster(this, !Epi.master(this)); refreshPage() }
+        mainSwitch(b, "EpiShaders", "Off turns every effect off without forgetting your choices",
+            { Epi.master(this) }) { Epi.setMaster(this, !Epi.master(this)) }
+        group(b, null) { m ->
             if (Epi.master(this)) toggle(m, "Run before the upscaler", "On: effects work at the game's own size, then the upscaler enlarges the result. Much cheaper, slightly softer. Off: effects work at screen size, sharper but dearer. Only matters when the game renders below the screen size.",
                 { Epi.beforeUpscale(this) }) { Epi.setBeforeUpscale(this, !Epi.beforeUpscale(this)) }
         }
@@ -1405,44 +1438,19 @@ class MainActivity : Activity() {
     // ----- virtual gamepad (an Xbox 360 controller on the screen) -----
 
     private fun addPad(b: LinearLayout) {
+        mainSwitch(b, "On-screen Xbox 360 controller", "The game sees a controller plugged in; the buttons are drawn over the game",
+            { Pad.on(this) }) { Pad.setOn(this, !Pad.on(this)); outView.text = "Virtual gamepad ${if (Pad.on(this)) "ON" else "OFF"}. Applies the next time the game starts." }
         group(b, "Virtual gamepad") { g ->
-            toggle(g, "On-screen Xbox 360 controller", "The game sees a controller plugged in; the buttons are drawn over the game",
-                { Pad.on(this) }) { Pad.setOn(this, !Pad.on(this)); outView.text = "Virtual gamepad ${if (Pad.on(this)) "ON" else "OFF"}. Applies the next time the game starts."; refreshPage() }
             if (!Pad.on(this)) return@group
             action(g, "Edit layout", "Move, resize and hide the controls") {
                 startActivity(Intent(this, PadEditorActivity::class.java).putExtra("pkg", Prefs.scope))
             }
             action(g, "Transparency", "${Pad.opacity(this)} % visible") { choosePadOpacity() }
-            action(g, "Stick update rate", if (Pad.stickHz(this) == 0) "Every touch sample" else "${Pad.stickHz(this)} updates per second at most") { chooseStickRate() }
+            choices(g, "Stick update rate", "Most updates per second sent to the game; All sends every touch sample",
+                Pad.stickRates.map { if (it == 0) "All" else "$it" }, Pad.stickRates.indexOf(Pad.stickHz(this))) { Pad.setStickHz(this, Pad.stickRates[it]) }
             toggle(g, "Vibrate on press", "A tiny tick when a button is pressed", { Pad.haptics(this) }) { Pad.setHaptics(this, !Pad.haptics(this)) }
             action(g, "Reset layout", "Back to the standard Xbox layout") { Pad.resetLayout(this); outView.text = "Layout reset."; refreshPage() }
         }
-    }
-
-    private fun chooseVrs() {
-        MaterialAlertDialogBuilder(this).setTitle("Variable-rate shading")
-            .setSingleChoiceItems(Tweaks.vrsModes.toTypedArray(), Tweaks.vrs(this)) { d, which ->
-                Tweaks.setVrs(this, which); d.dismiss(); refreshPage()
-                outView.text = "Variable-rate shading: ${Tweaks.vrsModes[which]}. Smoke, glows, fog sheets and other see-through effects are shaded at a coarser rate to save GPU work. It only works when the GPU driver supports it (the Guest log says `vrs: on` or why not). If effects look blocky, set it to Light or Off. Applies the next time the game starts."
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun choosePace() {
-        val names = Tweaks.paceFps.map { if (it == 0) "Off" else "$it fps" }.toTypedArray()
-        MaterialAlertDialogBuilder(this).setTitle("Frame pacing")
-            .setSingleChoiceItems(names, Tweaks.paceFps.indexOf(Tweaks.pace(this)).coerceAtLeast(0)) { d, which ->
-                Tweaks.setPace(this, Tweaks.paceFps[which]); d.dismiss(); refreshPage()
-                outView.text = "Frame pacing: ${names[which]}. Frames are released on an even timeline, so pick a rate the game can hold (a divisor of the screen's refresh rate looks smoothest). With frame generation on this limits the game's real frame rate. Applies the next time the game starts."
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun chooseStickRate() {
-        val names = Pad.stickRates.map { if (it == 0) "Every touch sample (most events)" else "$it per second" }.toTypedArray()
-        MaterialAlertDialogBuilder(this).setTitle("Stick update rate")
-            .setSingleChoiceItems(names, Pad.stickRates.indexOf(Pad.stickHz(this)).coerceAtLeast(0)) { d, which ->
-                Pad.setStickHz(this, Pad.stickRates[which]); d.dismiss(); refreshPage()
-                outView.text = "Stick updates: ${names[which]}. Lower it if the stick feels late in a game with a low frame rate. Applies the next time the game starts."
-            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun choosePadOpacity() {
@@ -1457,12 +1465,6 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private fun chooseFrom(title: String, items: List<String>, current: Int, onPick: (Int) -> Unit) {
-        MaterialAlertDialogBuilder(this).setTitle(title)
-            .setSingleChoiceItems(items.toTypedArray(), current) { d, which -> onPick(which); d.dismiss(); refreshPage() }
-            .setNegativeButton("Cancel", null).show()
-    }
-
     // The recorder's controls are a notification: if Android blocks this app's notifications, open the page that allows them.
     private fun needNotifications() {
         try {
@@ -1474,25 +1476,25 @@ class MainActivity : Activity() {
 
     // Screen recorder: the Start/Stop controls are in a notification while the game runs.
     private fun addOverlay(b: LinearLayout) {
-        group(b, "Performance overlay") { g ->
-            toggle(g, "Performance overlay", "FusionHUD: FPS with a frame-time graph and 1% / 0.01% lows, GPU and CPU load and temperature, memory, battery and power. Tap to change its size, drag to move, long-press to lock.",
-                { PerfOverlay.enabled(this) }) { PerfOverlay.setEnabled(this, !PerfOverlay.enabled(this)); outView.text = "Performance overlay ${if (PerfOverlay.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts."; refreshPage() }
-            if (PerfOverlay.enabled(this)) action(g, "Overlay size", PerfOverlay.sizes.firstOrNull { it.first == PerfOverlay.size(this) }?.second ?: "Pill") { choosePerfMode() }
+        mainSwitch(b, "Performance overlay", "FusionHUD: FPS with a frame-time graph and 1% / 0.01% lows, GPU and CPU load and temperature, memory, battery and power. Tap to change its size, drag to move, long-press to lock.",
+            { PerfOverlay.enabled(this) }) { PerfOverlay.setEnabled(this, !PerfOverlay.enabled(this)); outView.text = "Performance overlay ${if (PerfOverlay.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts." }
+        group(b, null) { g ->
+            if (PerfOverlay.enabled(this)) choices(g, "Overlay size", "In the game, tap the card to change size, drag to move, long-press to lock",
+                PerfOverlay.sizes.map { it.second }, PerfOverlay.sizes.indexOfFirst { it.first == PerfOverlay.size(this) }.coerceAtLeast(0), 3) { PerfOverlay.setSize(this, PerfOverlay.sizes[it].first) }
         }
-        group(b, "Screen recorder") { g ->
-            toggle(g, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (and its sound, if you turn that on below), with the upscaler and effects as you see them. Applies the next time the game starts.",
+        mainSwitch(b, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (and its sound, if you turn that on below), with the upscaler and effects as you see them. Applies the next time the game starts.",
                 { Recorder.enabled(this) }) {
                 Recorder.setEnabled(this, !Recorder.enabled(this)); outView.text = "Screen recorder ${if (Recorder.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts."
                 if (Recorder.enabled(this)) needNotifications()
-                refreshPage()
             }
+        group(b, null) { g ->
             if (!Recorder.enabled(this)) return@group
             if (RecAudio.supported()) toggle(g, "Record game sound", "Adds the game's sound to the video. The first time you press Start, Android asks to allow capturing sound; a microphone permission is needed for that, but the microphone itself is not recorded.",
                 { RecAudio.enabled(this) }) { RecAudio.setEnabled(this, !RecAudio.enabled(this)); outView.text = "Game sound ${if (RecAudio.enabled(this)) "ON" else "OFF"} for recordings." }
-            action(g, "Video size", Recorder.resNames[Recorder.res(this)] + ". Its short side; never larger than the game's picture") { chooseFrom("Video size", Recorder.resNames, Recorder.res(this)) { Recorder.setRes(this, it) } }
-            action(g, "Frame rate", Recorder.fpsNames[Recorder.fps(this)] + ". Frames the game shows faster than this are not recorded") { chooseFrom("Frame rate", Recorder.fpsNames, Recorder.fps(this)) { Recorder.setFps(this, it) } }
-            action(g, "Quality", Recorder.qualityNames[Recorder.quality(this)]) { chooseFrom("Quality", Recorder.qualityNames, Recorder.quality(this)) { Recorder.setQuality(this, it) } }
-            action(g, "Video format", Recorder.codecNames[Recorder.codec(this)] + ". HEVC makes files about half the size of H.264") { chooseFrom("Video format", Recorder.codecNames, Recorder.codec(this)) { Recorder.setCodec(this, it) } }
+            choices(g, "Video size", "The video's short side; never larger than the game's picture", listOf("Game", "1080p", "720p", "480p"), Recorder.res(this)) { Recorder.setRes(this, it) }
+            choices(g, "Frame rate", "Frames the game shows faster than this are not recorded", Recorder.fpsNames, Recorder.fps(this)) { Recorder.setFps(this, it) }
+            choices(g, "Quality", null, listOf("Small file", "Balanced", "High"), Recorder.quality(this)) { Recorder.setQuality(this, it) }
+            choices(g, "Video format", "HEVC files are about half the size of H.264. AV1 only if the phone has it", listOf("Auto", "HEVC", "H.264", "AV1"), Recorder.codec(this)) { Recorder.setCodec(this, it) }
         }
         if (Recorder.enabled(this)) b.addView(label("Videos are saved in Epinephro/Screenrecords on the phone's storage. The phone's hardware encoder does the work, so the game's CPU time is untouched; the sound is copied into the file without re-encoding; a recording that is cut off by a crash is not saved.", 12f, cSub).apply { setPadding(dp(8), dp(8), dp(8), 0) })
         group(b, "Credits") { g ->
@@ -1506,7 +1508,8 @@ class MainActivity : Activity() {
         group(b, "Driver") { g ->
             val drv = try { Drivers.list(this).firstOrNull { it.id == Drivers.currentId(this) }?.label } catch (t: Throwable) { null }
             action(g, "Vulkan driver", drv ?: "System driver") { chooseDriver(outView) }
-            action(g, ad("Turnip render mode"), Tweaks.tuModes[Tweaks.tuMode(this)].substringBefore(" (") + ". GMEM draws the screen in tiles, Sysmem straight into memory") { chooseTurnipMode(outView) }
+            choices(g, ad("Turnip render mode"), "GMEM draws the screen in tiles, Sysmem straight into memory. Auto lets the driver decide",
+                listOf("Auto", "GMEM", "Sysmem"), Tweaks.tuMode(this)) { Tweaks.setTuMode(this, it) }
             toggle(g, "OpenGL ES via ANGLE", "For games that use OpenGL ES instead of Vulkan: translates it to Vulkan so it runs on the custom driver and the layer. Experimental. The first start afterwards rewrites the game's libraries.",
                 { Tweaks.angle(this) }) { Tweaks.setAngle(this, !Tweaks.angle(this)) }
         }
@@ -1876,13 +1879,25 @@ class MainActivity : Activity() {
     // A switch animates for a moment. Rebuilding the page during that time replaces it with a new, already finished one,
     // which looks like a snap (or a stall just before the end). So page refreshes wait until the animation is over.
     private var holdRefreshUntil = 0L
-    private fun holdRefresh() { holdRefreshUntil = android.os.SystemClock.uptimeMillis() + 600 }
+    private fun holdRefresh() { holdRefreshUntil = android.os.SystemClock.uptimeMillis() + 320 }
 
     private fun refreshPage() {
         ui.removeCallbacks(refreshRunnable)
         val wait = holdRefreshUntil - android.os.SystemClock.uptimeMillis()
         if (wait > 0) { ui.postDelayed(refreshRunnable, wait + 20); return }
         buildPage(keepScroll = true)
+    }
+
+    // A new page comes in quickly: from the right when going deeper, from the left when going back, a fade between equals.
+    private var shownDepth = -1
+    private fun enterPage(v: android.view.View) {
+        val depth = when { page == "games" -> 0; page.startsWith("sec:") -> 2; page.startsWith("override:") -> 3; else -> 1 }
+        val before = shownDepth
+        shownDepth = depth
+        if (before < 0) return
+        v.alpha = 0f
+        v.translationX = dp(if (depth > before) 32 else if (depth < before) -32 else 0).toFloat()
+        v.animate().alpha(1f).translationX(0f).setDuration(180).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
 
     private fun buildPage(keepScroll: Boolean = false) {
@@ -1913,6 +1928,7 @@ class MainActivity : Activity() {
             pageScroll = sc
             content.removeAllViews()
             content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            enterPage(sc)
         }
         if (page == "games") loadGameMeta()
     }
