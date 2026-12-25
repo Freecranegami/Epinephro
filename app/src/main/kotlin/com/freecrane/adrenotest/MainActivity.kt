@@ -1060,7 +1060,14 @@ class MainActivity : Activity() {
     private var pageScroll: ScrollView? = null
     private val ui = Handler(Looper.getMainLooper())
     private var watched: android.content.SharedPreferences? = null
+    private var quiet = false
+    // saves a change the screen already shows; anything that needs other rows redrawn calls refreshPage() itself
+    private fun quietly(change: () -> Unit) {
+        quiet = true
+        try { change() } finally { quiet = false }
+    }
     private val prefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (quiet) return@OnSharedPreferenceChangeListener
         ui.removeCallbacks(refreshRunnable); ui.postDelayed(refreshRunnable, 150)
     }
     private val refreshRunnable = Runnable { refreshPage() }
@@ -1100,6 +1107,8 @@ class MainActivity : Activity() {
                 .setTopLeftCorner(round, top).setTopRightCorner(round, top)
                 .setBottomLeftCorner(round, bottom).setBottomRightCorner(round, bottom).build()
             (v.layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(if (last) 0 else 2)
+            val row = v.getChildAt(0)
+            if (row.foreground != null) row.foreground = cardRipple(top, bottom)
         }
         b.addView(g, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(if (title == null) 10 else 0) })
     }
@@ -1125,15 +1134,24 @@ class MainActivity : Activity() {
         c.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (long) c.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_info); setColorFilter(cSub); setPadding(dp(12), dp(12), dp(12), dp(12))
-            contentDescription = "About $title"; background = selectable()
+            contentDescription = "About $title"
+            val tv = android.util.TypedValue()
+            if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) setBackgroundResource(tv.resourceId)
             setOnClickListener { MaterialAlertDialogBuilder(this@MainActivity).setTitle(title).setMessage(sub).setPositiveButton("Close", null).show() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
     }
 
-    // the ripple of a list row
-    private fun selectable(): android.graphics.drawable.Drawable? {
+    // the press highlight of a card's row, cut to the card's corners (a plain row ripple is a square)
+    private fun cardRipple(top: Float, bottom: Float): android.graphics.drawable.Drawable {
         val tv = android.util.TypedValue()
-        return if (theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) androidx.core.content.ContextCompat.getDrawable(this, tv.resourceId) else null
+        theme.resolveAttribute(android.R.attr.colorControlHighlight, tv, true)
+        val color = if (tv.resourceId != 0) androidx.core.content.ContextCompat.getColorStateList(this, tv.resourceId)!!
+            else android.content.res.ColorStateList.valueOf(tv.data)
+        val mask = android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.WHITE)
+            cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+        }
+        return android.graphics.drawable.RippleDrawable(color, null, mask)
     }
 
     // A Material 3 filled card; the returned layout is the row inside it.
@@ -1145,7 +1163,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            if (onClick != null) { isClickable = true; foreground = selectable(); setOnClickListener { onClick() } }
+            if (onClick != null) { isClickable = true; foreground = cardRipple(dp(16).toFloat(), dp(16).toFloat()); setOnClickListener { onClick() } }
         }
         mc.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         b.addView(mc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -1179,12 +1197,12 @@ class MainActivity : Activity() {
         sw.setOnCheckedChangeListener { _, _ ->
             if (guard) return@setOnCheckedChangeListener
             holdRefresh()                       // let the switch finish its animation before the page is rebuilt
-            flip()
+            quietly(flip)
             guard = true; sw.isChecked = get(); guard = false
         }
         c.setOnClickListener { sw.toggle() }
         c.isClickable = true
-        c.foreground = selectable()
+        c.foreground = cardRipple(dp(16).toFloat(), dp(16).toFloat())
         addRowTexts(c, title, sub)
         c.addView(sw)
     }
@@ -1285,7 +1303,7 @@ class MainActivity : Activity() {
             toggle(m, "EpiShaders", "Master switch: off turns every effect off without forgetting your choices",
                 { Epi.master(this) }) { Epi.setMaster(this, !Epi.master(this)); refreshPage() }
             if (Epi.master(this)) toggle(m, "Run before the upscaler", "On: effects work at the game's own size, then the upscaler enlarges the result. Much cheaper, slightly softer. Off: effects work at screen size, sharper but dearer. Only matters when the game renders below the screen size.",
-                { Epi.beforeUpscale(this) }) { Epi.setBeforeUpscale(this, !Epi.beforeUpscale(this)); refreshPage() }
+                { Epi.beforeUpscale(this) }) { Epi.setBeforeUpscale(this, !Epi.beforeUpscale(this)) }
         }
         if (Epi.master(this)) {
             b.addView(label("Each effect costs some speed. Applies the next time the game starts. If the screen goes black, turn the effect off.",
@@ -1336,7 +1354,7 @@ class MainActivity : Activity() {
                 box.addView(row)
             } else if (p.type == "bool" || p.ui == "checkbox") {
                 val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply { text = p.label; setTextColor(cText); isChecked = cur[0] != 0.0; setPadding(0, dp(8), 0, dp(8)) }
-                sw.setOnCheckedChangeListener { _, on -> holdRefresh(); Epi.setValue(this, e.id, p.name, doubleArrayOf(if (on) 1.0 else 0.0)) }
+                sw.setOnCheckedChangeListener { _, on -> quietly { Epi.setValue(this, e.id, p.name, doubleArrayOf(if (on) 1.0 else 0.0)) } }
                 box.addView(sw)
             } else {
                 val comps = p.rows.coerceIn(1, 4)
@@ -1356,7 +1374,7 @@ class MainActivity : Activity() {
                     bar.onStop = { pr ->
                         val a = (Epi.value(this@MainActivity, e.id, p.name) ?: p.def).copyOf(maxOf(comps, p.def.size))
                         a[ci] = valueAt(pr)
-                        Epi.setValue(this@MainActivity, e.id, p.name, a)
+                        quietly { Epi.setValue(this@MainActivity, e.id, p.name, a) }
                     }
                     box.addView(head)
                     box.addView(bar)
@@ -1864,20 +1882,10 @@ class MainActivity : Activity() {
         ui.removeCallbacks(refreshRunnable)
         val wait = holdRefreshUntil - android.os.SystemClock.uptimeMillis()
         if (wait > 0) { ui.postDelayed(refreshRunnable, wait + 20); return }
-        val y = pageScroll?.scrollY ?: 0
-        buildPage()
-        val sc = pageScroll ?: return
-        // put the scroll position back before the first frame is drawn, so the page doesn't flash at the top
-        sc.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                sc.viewTreeObserver.removeOnPreDrawListener(this)
-                sc.scrollTo(0, y)
-                return true
-            }
-        })
+        buildPage(keepScroll = true)
     }
 
-    private fun buildPage() {
+    private fun buildPage(keepScroll: Boolean = false) {
         toolbar.title = pageTitle(page)
         toolbar.subtitle = pageSubtitle(page)
         val inside = page.startsWith("game:") || page.startsWith("sec:") || page.startsWith("override:")
@@ -1896,10 +1904,16 @@ class MainActivity : Activity() {
             page.startsWith("game:") -> gameSettingsPage(box, page.removePrefix("game:"))
             page.startsWith("override:") -> overridePage(box, page.removePrefix("override:"))
         }
-        val sc = ScrollView(this).apply { addView(box); isFillViewport = false }
-        pageScroll = sc
-        content.removeAllViews()
-        content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val old = pageScroll
+        if (keepScroll && old != null && old.parent === content) {
+            old.removeAllViews()
+            old.addView(box)
+        } else {
+            val sc = ScrollView(this).apply { addView(box); isFillViewport = false }
+            pageScroll = sc
+            content.removeAllViews()
+            content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         if (page == "games") loadGameMeta()
     }
 
