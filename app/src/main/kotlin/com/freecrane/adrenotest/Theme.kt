@@ -44,11 +44,13 @@ object Theme {
 
     fun pairFor(title: String): Pair<Int, Int> = when (title.lowercase()) {
         "graphics" -> VIOLET to MAGENTA
-        "epishaders" -> PINK to ORANGE
+        "epishaders", "effects" -> PINK to ORANGE
         "frame generation" -> CYAN to VIOLET
         "virtual gamepad", "controls" -> GREEN to CYAN
         "device" -> BLUE to VIOLET
-        "driver" -> GREEN to TEAL
+        "driver", "driver and compatibility" -> BLUE to VIOLET
+        "overlay and recording" -> ORANGE to PINK
+        "manage game" -> MAGENTA to PINK
         "games", "game" -> MAGENTA to PINK
         "logs" -> ORANGE to PINK
         else -> pairs[(title.hashCode() and 0x7fffffff) % pairs.size]
