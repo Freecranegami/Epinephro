@@ -104,8 +104,8 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
         if (activity.javaClass.classLoader is GuestLoader) { GuestInspect.dump(activity, false); GuestInspect.probePlay(activity); GuestInspect.reflectPlay(activity); GuestInspect.packReport(activity) }
     }
 
-    // The older launchers (GuestActivity, GuestNativeActivity) are our own classes, so they need the window tweaks as well.
-    private fun legacy(a: Activity) = a is GuestActivity || a is GuestNativeActivity
+    // The older Unity launcher (GuestActivity) is our own class, so it needs the window tweaks as well.
+    private fun legacy(a: Activity) = a is GuestActivity
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         if (legacy(activity)) {
@@ -130,7 +130,7 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
     override fun onActivityResumed(activity: Activity) {
         life("resumed", activity)
         if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) Tweaks.applyWindow(activity)
-        if (activity is GuestActivity || activity is GuestNativeActivity || activity.javaClass.classLoader is GuestLoader) PadOverlay.attach(activity)
+        if (activity is GuestActivity || activity.javaClass.classLoader is GuestLoader) PadOverlay.attach(activity)
         if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) PerfOverlay.attach(activity)
         if (activity.javaClass.classLoader is GuestLoader || legacy(activity)) Recorder.attach(activity)
         if ((activity.javaClass.classLoader !is GuestLoader && !legacy(activity)) || watched.contains(activity)) return

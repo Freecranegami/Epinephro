@@ -318,8 +318,8 @@ class MainActivity : Activity() {
                 try { Importer.reanalyze(this, pkg) } catch (e: Throwable) { }
             }
             val real = GuestRuntime.nativeActivity(dir)
-            if (real == null || Build.VERSION.SDK_INT < 29) {
-                startLegacyNative(pkg)
+            if (real == null) {
+                outView.text = "I couldn't find this game's start screen, so it can't be started. Send the Guest log's import report so it can be added."
                 return
             }
             startReal(pkg, real)
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
         // Unity: the game's own launcher activity runs through the same set-up as any other game (its Application class, its
         // startup providers such as Firebase, the package manager answers), which commercial Unity games depend on. The
         // older launcher, where this app creates the Unity player itself, has none of that, so it stays as the fallback.
-        val real = if (Build.VERSION.SDK_INT >= 29) GuestRuntime.nativeActivity(dir) else null
+        val real = GuestRuntime.nativeActivity(dir)
         val older = { vulkan: Boolean ->
             val i = Intent(this, GuestActivity::class.java)
             i.putExtra("pkg", pkg)
@@ -350,12 +350,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun startLegacyNative(pkg: String) {
-        val i = Intent(this, GuestNativeActivity::class.java)
-        i.putExtra("pkg", pkg)
-        startActivity(i)
-    }
-
     // Starts the game's own activity class through the proxy. The game process is stopped
     // first so every launch begins clean (drivers and game libraries load once per process).
     private fun startReal(pkg: String, activity: String, unityArgs: String? = null) {
@@ -370,9 +364,9 @@ class MainActivity : Activity() {
         }, 600)
     }
 
-    // Used by the build script: adb shell am start -n <app>/.MainActivity --es launch <pkg> [--es mode legacy]
-    private fun autoLaunch(pkg: String, mode: String?) {
-        Log.i("GuestHost", "auto launch requested: $pkg mode=${mode ?: "real"}")
+    // Used by the build script: adb shell am start -n <app>/.MainActivity --es launch <pkg>
+    private fun autoLaunch(pkg: String) {
+        Log.i("GuestHost", "auto launch requested: $pkg")
         val dir = File(filesDir, "guests/$pkg")
         if (!File(dir, "base.apk").exists()) {
             outView.text = "Auto launch: game not imported: $pkg"
@@ -387,9 +381,7 @@ class MainActivity : Activity() {
             }
             val found = act
             runOnUiThread {
-                if (mode == "legacy") {
-                    startLegacyNative(pkg)
-                } else if (found != null && Build.VERSION.SDK_INT >= 29) {
+                if (found != null) {
                     startReal(pkg, found)
                 } else {
                     outView.text = "Auto launch: no game activity recorded for $pkg"
@@ -518,7 +510,7 @@ class MainActivity : Activity() {
     private fun chooseDriver(out: TextView) {
         val drivers = Drivers.list(this)
         if (drivers.isEmpty()) { out.text = "No driver found."; return }
-        var sel = drivers.indexOfFirst { it.id == Drivers.selectedId(this) }.coerceAtLeast(0)
+        var sel = drivers.indexOfFirst { it.id == Drivers.currentId(this) }.coerceAtLeast(0)
         val labels = drivers.map { it.label }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle("Vulkan driver for the game")
@@ -527,14 +519,14 @@ class MainActivity : Activity() {
                 val d = drivers[sel]
                 Drivers.select(this, d.id)
                 out.text = "Driver: ${d.label}\nApplies the next time the game starts. " +
-                    "If the game then fails to start, pick the bundled driver again."
+                    "If the game then fails to start, pick another driver or the system driver."
             }
             .setNegativeButton("Import...") { _, _ ->
                 chooseDriverImport()
             }
             .setNeutralButton("Delete") { _, _ ->
                 val d = drivers[sel]
-                out.text = if (d.bundled) "The bundled driver can't be deleted."
+                out.text = if (d.id == Drivers.SYSTEM_ID) "The phone's own driver can't be deleted."
                            else if (Drivers.delete(this, d.id)) "Deleted ${d.name}." else "Couldn't delete ${d.name}."
             }
             .show()
@@ -623,7 +615,7 @@ class MainActivity : Activity() {
                 else MaterialAlertDialogBuilder(this).setTitle("Driver added")
                     .setMessage(d.label + if (d.minApi > android.os.Build.VERSION.SDK_INT) "\n\nWarning: it asks for Android API ${d.minApi} and this phone has ${android.os.Build.VERSION.SDK_INT}." else "")
                     .setPositiveButton("Use it") { _, _ ->
-                        Drivers.select(this, d.id); outView.text = "Driver: ${d.label}\nApplies the next time the game starts. If the game then fails to start, pick the bundled driver again."; refreshPage()
+                        Drivers.select(this, d.id); outView.text = "Driver: ${d.label}\nApplies the next time the game starts. If the game then fails to start, pick another driver or the system driver."; refreshPage()
                     }
                     .setNegativeButton("Not now", null).show()
             }
@@ -1494,8 +1486,8 @@ class MainActivity : Activity() {
 
     private fun addDriver(b: LinearLayout) {
         group(b, "Driver") { g ->
-            val drv = try { Drivers.list(this).firstOrNull { it.id == Drivers.selectedId(this) }?.label } catch (t: Throwable) { null }
-            action(g, "Vulkan driver", drv ?: "Bundled") { chooseDriver(outView) }
+            val drv = try { Drivers.list(this).firstOrNull { it.id == Drivers.currentId(this) }?.label } catch (t: Throwable) { null }
+            action(g, "Vulkan driver", drv ?: "System driver") { chooseDriver(outView) }
             action(g, ad("Turnip render mode"), Tweaks.tuModes[Tweaks.tuMode(this)].substringBefore(" (") + ". GMEM draws the screen in tiles, Sysmem straight into memory") { chooseTurnipMode(outView) }
             toggle(g, "OpenGL ES via ANGLE", "For games that use OpenGL ES instead of Vulkan: translates it to Vulkan so it runs on the custom driver and the layer. Experimental. The first start afterwards rewrites the game's libraries.",
                 { Tweaks.angle(this) }) { Tweaks.setAngle(this, !Tweaks.angle(this)) }
@@ -1636,7 +1628,7 @@ class MainActivity : Activity() {
         "framegen" -> if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) "On · " + (if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling") else "Off"
         "pad" -> if (Pad.on(this)) "On-screen controller on" else "On-screen controller off"
         "overlay" -> "Overlay " + (if (PerfOverlay.enabled(this)) "on" else "off") + " · Recorder " + (if (Recorder.enabled(this)) "on" else "off")
-        "driver" -> (try { Drivers.list(this).firstOrNull { it.id == Drivers.selectedId(this) }?.label } catch (t: Throwable) { null }) ?: "Bundled"
+        "driver" -> (try { Drivers.list(this).firstOrNull { it.id == Drivers.currentId(this) }?.label } catch (t: Throwable) { null }) ?: "System driver"
         else -> "Name, files, shortcut, reset, remove"
     }
 
@@ -1700,7 +1692,6 @@ class MainActivity : Activity() {
         }
         group(box, "Starting") { g ->
             action(g, "Add shortcut to the home screen", "Starts this game directly") { pinShortcut(pkg) }
-            action(g, "Play with the old basic launcher", "Only if the normal start doesn't work") { startLegacyNative(pkg) }
         }
         group(box, "Reset and remove") { g ->
             action(g, "Reset this game's settings", "Go back to the defaults") {
@@ -1946,7 +1937,25 @@ class MainActivity : Activity() {
                 .show()
             return
         }
+        if (offerDriver(pkg)) return
         chooseMode(pkg)
+    }
+
+    // The app comes without a driver. Once, before the first game on an Adreno phone that has none, offer to download one.
+    private fun offerDriver(pkg: String): Boolean {
+        val base = getSharedPreferences("las", Context.MODE_PRIVATE)
+        if (base.getBoolean("driver_offered", false) || Drivers.isMali()) return false
+        if (Drivers.selectedId(this).isNotEmpty() || Drivers.list(this).size > 1) return false
+        base.edit().putBoolean("driver_offered", true).commit()
+        MaterialAlertDialogBuilder(this).setTitle("Download a driver?")
+            .setMessage("Epinephro runs games best on a Turnip driver, which is not included in the app. You can download one now, or use the phone's own driver and download later under Driver and compatibility.")
+            .setPositiveButton("Choose a driver") { _, _ ->
+                showPage("games")       // picked from here, the driver is the default for every game
+                listDrivers(DriverRepo.list(this).first())
+            }
+            .setNegativeButton("Use the phone's driver") { _, _ -> chooseMode(pkg) }
+            .show()
+        return true
     }
 
     private fun renameGame(pkg: String) {
@@ -2200,7 +2209,7 @@ class MainActivity : Activity() {
 
         if (savedInstanceState == null) {      // not again when the screen is only being rebuilt
             val auto = intent?.getStringExtra("launch")
-            if (auto != null) autoLaunch(auto, intent?.getStringExtra("mode"))
+            if (auto != null) autoLaunch(auto)
             val play = intent?.getStringExtra("play")
             if (play != null) playGame(play)
         }

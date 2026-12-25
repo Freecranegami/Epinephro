@@ -11,7 +11,7 @@ android {
         // The build the Actions tab gives you keeps the old id (com.freecrane.adrenotest); the release build passes -PappId=com.freecrane.epinephro
         applicationId = (project.findProperty("appId") as String?) ?: "com.freecrane.adrenotest"
         manifestPlaceholders["appLabel"] = (project.findProperty("appLabel") as String?) ?: "Epinephro Dev"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 28          // low on purpose: keeps native-library loading permissive
         versionCode = 7
         versionName = "3.1-beta"

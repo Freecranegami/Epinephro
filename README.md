@@ -38,7 +38,7 @@ Because the app sits between the game and the GPU, it can also do things the gam
 | 🎮 | **Virtual Xbox 360 controller**: on-screen sticks and buttons with a layout editor |
 | 🛠️ | **Compatibility tools**: GPU and device spoofing, file redirects, asset-pack handling, per-game settings, logs |
 
-**Status:** experimental. It has been tried on one phone (Adreno 619, Android 13) and mostly with one game. Other phones and games may not work. You need your own legitimate copies of any game; none are included. The game should be installed on your phone,just importing it in the app without having it on your phone MIGHT make it crash.
+**Status:** experimental. Needs Android 10 or newer. It has been tried on one phone (Adreno 619, Android 13) and mostly with one game. Other phones and games may not work. You need your own legitimate copies of any game; none are included. The game should be installed on your phone,just importing it in the app without having it on your phone MIGHT make it crash.
 
 ---
 
@@ -56,7 +56,7 @@ Imported games are not installed as separate apps. The importer unpacks the game
 
 ### Custom Vulkan drivers
 
-`libvkshim.so` forwards the game's Vulkan calls to the real loader, and libadrenotools makes that loader open the driver you picked instead of the system one. Drivers can be imported and chosen per game. If something goes wrong, there is a switch back to the bundled driver.
+`libvkshim.so` forwards the game's Vulkan calls to the real loader, and libadrenotools makes that loader open the driver you picked instead of the system one. Drivers can be imported and chosen per game. If something goes wrong, there is a switch back to the system driver.
 
 ### OpenGL ES via ANGLE (experimental)
 
@@ -159,7 +159,7 @@ This project stands on other people's work. Each file keeps its own licence head
 - [ANGLE](https://chromium.googlesource.com/angle/angle) by The ANGLE Project authors / Google (BSD-3-Clause), prebuilt by [abnormalmaps](https://github.com/abnormalmaps/build-angle)
 - [libadrenotools](https://github.com/bylaws/libadrenotools) by bylaws (loads custom Vulkan drivers without root)
 - [Mesa / Turnip](https://docs.mesa3d.org/drivers/freedreno.html) and the freedreno developers (the open-source Adreno Vulkan driver)
-- [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers), who built the Turnip driver package bundled with the app
+- [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers), [K11MCH1 (KIMCHI)](https://github.com/K11MCH1/AdrenoToolsDrivers) and [AlexSanz0902 (Turnip 865z)](https://github.com/AlexSanz0902/turnip-sd865-z), whose driver releases the in-app downloader offers
 
 **Upscalers**
 - [Snapdragon Game Super Resolution](https://github.com/SnapdragonGameStudios/snapdragon-gsr) by Qualcomm Innovation Center (BSD-3-Clause)
@@ -204,7 +204,7 @@ Third-party code keeps its own licence, and each file keeps its header. Everythi
 | Khronos licences | SPIRV-Headers and the Vulkan headers |
 | GPL-2.0-or-later (or "GPL", no version given) | the bundled CRT shaders Geom, cgwg, Caligari, CRT-Pi, zfast_crt, Easymode and Aperture. A "later version" or an unspecified version can be used under the GPL-3.0, which is why they can ship inside a GPL-3.0 app |
 
-The app bundles one Turnip driver package, built by [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers) (that repository is listed as GPL-3.0). Its Mesa licence notice is in [`app/src/main/assets/licenses`](app/src/main/assets/licenses/mesa-turnip-MIT.txt) and ships inside the APK. Drivers you import yourself and the games are **not** part of Epinephro and are not covered by this licence. Turnip is part of [Mesa](https://docs.mesa3d.org/license.html) (MIT); Qualcomm's driver is Qualcomm's proprietary software and comes from the driver package you choose, not from this repository.
+Epinephro ships no Vulkan driver. Drivers you download or import yourself and the games are **not** part of Epinephro and are not covered by this licence. Turnip is part of [Mesa](https://docs.mesa3d.org/license.html) (MIT); Qualcomm's driver is Qualcomm's proprietary software and comes from the driver package you choose, not from this repository.
 
 ## ⚖️ Disclaimer
 

@@ -10,17 +10,18 @@ import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 // Vulkan driver packages in the libadrenotools format: a zip with meta.json and the driver library
-// (Mesa Turnip builds and Qualcomm proprietary Adreno builds use the same format). The bundled Turnip is the
-// default; imported drivers live in files/drivers/<id>/ and one of them can be chosen for the game.
+// (Mesa Turnip builds and Qualcomm proprietary Adreno builds use the same format). Imported and downloaded drivers
+// live in files/drivers/<id>/ and one of them can be chosen for the game. The app ships none: without a choice the game
+// gets the phone's own driver, except on installs from before 3.2, which keep the driver they had (see keepOldDefault).
 object Drivers {
     class Info(val id: String, val dir: File, val name: String, val library: String, val kind: String,
-               val version: String, val minApi: Int, val bundled: Boolean) {
-        val label: String get() = "$name  [$kind${if (version.isNotEmpty()) ", $version" else ""}]" + if (bundled) "  (bundled, default)" else if (id == SYSTEM_ID) "  (the phone's own)" else ""
+               val version: String, val minApi: Int) {
+        val label: String get() = "$name  [$kind${if (version.isNotEmpty()) ", $version" else ""}]" + if (id == SYSTEM_ID) "  (the phone's own)" else ""
     }
 
     const val SYSTEM_ID = "system"
     // The phone's own Vulkan driver (no custom library): the loader gets an empty folder and name and opens libvulkan.so.
-    fun system() = Info(SYSTEM_ID, File(""), "System driver", "", "System", "", 0, false)
+    fun system() = Info(SYSTEM_ID, File(""), "System driver", "", "System", "", 0)
 
     private var mali: Boolean? = null
     // An Arm Mali GPU, judged from the phone's Vulkan/EGL hardware names and the Mali kernel device. Cached.
@@ -54,42 +55,74 @@ object Drivers {
         }
     }
 
-    private fun read(dir: File, id: String, bundled: Boolean): Info? = try {
+    private fun read(dir: File, id: String): Info? = try {
         val m = JSONObject(File(dir, "meta.json").readText())
         val lib = m.getString("libraryName")
         if (!File(dir, lib).isFile) null
-        else Info(id, dir, m.optString("name", id), lib, kindOf(m), m.optString("driverVersion"), m.optInt("minApi", 0), bundled)
+        else Info(id, dir, m.optString("name", id), lib, kindOf(m), m.optString("driverVersion"), m.optInt("minApi", 0))
     } catch (t: Throwable) { null }
 
-    fun bundled(ctx: Context): Info? {
-        val (dir, _) = Util.installDriver(ctx)
-        return read(dir, "", true)
+    // Earlier versions came with a driver, unpacked into files/driver, and used it while no driver was chosen. The app's data
+    // stays through an update, so that copy is moved in with the other drivers and stays the default of this install.
+    private const val KEY_OLD = "driver_old_default"
+
+    @Synchronized
+    private fun keepOldDefault(ctx: Context) {
+        val old = File(ctx.filesDir, "driver")
+        if (!File(old, "meta.json").isFile) return
+        try {
+            val info = read(old, "") ?: return
+            val id = safeName(info.name) + "_" + java.lang.Long.toHexString(File(old, info.library).length())
+            val dest = File(root(ctx), id)
+            File(old, ".installed").delete()
+            if (read(dest, id) != null) old.deleteRecursively()                  // the same driver was imported by hand
+            else { dest.deleteRecursively(); if (!old.renameTo(dest)) return }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OLD, id).commit()
+        } catch (t: Throwable) { Log.w("GuestHost", "could not keep the earlier driver: $t") }
+    }
+
+    // the driver used while none is chosen
+    fun defaultId(ctx: Context): String {
+        keepOldDefault(ctx)
+        // the earlier driver is an Adreno one, so on Mali the default stays the phone's own
+        if (isMali()) return SYSTEM_ID
+        val id = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_OLD, "") ?: ""
+        return if (id.isNotEmpty() && read(File(root(ctx), id), id) != null) id else SYSTEM_ID
     }
 
     fun list(ctx: Context): List<Info> {
+        keepOldDefault(ctx)
         val out = ArrayList<Info>()
-        bundled(ctx)?.let { out.add(it) }
         out.add(system())
-        root(ctx).listFiles { f -> f.isDirectory }?.sortedBy { it.name }?.forEach { d -> read(d, d.name, false)?.let { out.add(it) } }
+        root(ctx).listFiles { f -> f.isDirectory && !f.name.startsWith(".") }?.sortedBy { it.name }?.forEach { d -> read(d, d.name)?.let { out.add(it) } }
         return out
     }
 
     fun selectedId(ctx: Context): String = Prefs.get(ctx).getString(KEY, "") ?: ""
     fun select(ctx: Context, id: String) { Prefs.get(ctx).edit().putString(KEY, id).commit() }
 
-    // The driver the game uses: the chosen one, or the bundled Turnip when none is chosen or the files are gone.
+    // The driver the game uses: the chosen one, or the default when none is chosen or the files are gone.
     fun active(ctx: Context): Info {
+        keepOldDefault(ctx)
         val id = selectedId(ctx)
-        // Nothing chosen on a Mali phone: the bundled Turnip is an Adreno driver, so the phone's own driver is the default
-        if ((id == SYSTEM_ID) || (id.isEmpty() && isMali())) { Log.i("GuestHost", "driver in use: ${system().label}"); return system() }
-        if (id.isNotEmpty()) {
-            val d = read(File(root(ctx), id), id, false)
-            if (d != null) { Log.i("GuestHost", "driver in use: ${d.label}"); return d }
-            Log.w("GuestHost", "driver in use: chosen driver '$id' is missing, falling back to the bundled one")
+        var d: Info? = null
+        if (id.isNotEmpty() && id != SYSTEM_ID) {
+            d = read(File(root(ctx), id), id)
+            if (d == null) Log.w("GuestHost", "driver in use: chosen driver '$id' is missing, falling back to the default")
         }
-        val b = bundled(ctx) ?: throw IllegalStateException("bundled driver missing")
-        Log.i("GuestHost", "driver in use: ${b.label}")
-        return b
+        if (d == null && id != SYSTEM_ID) {
+            val def = defaultId(ctx)
+            if (def != SYSTEM_ID) d = read(File(root(ctx), def), def)
+        }
+        val use = d ?: system()
+        Log.i("GuestHost", "driver in use: ${use.label}")
+        return use
+    }
+
+    // the entry of list() that stands for the current choice
+    fun currentId(ctx: Context): String {
+        val id = selectedId(ctx)
+        return if (id == SYSTEM_ID || (id.isNotEmpty() && read(File(root(ctx), id), id) != null)) id else defaultId(ctx)
     }
 
     fun delete(ctx: Context, id: String): Boolean {
@@ -165,7 +198,7 @@ object Drivers {
             val dest = File(root(ctx), id)
             dest.deleteRecursively()
             if (!tmp.renameTo(dest)) return "Couldn't store the driver."
-            val info = read(dest, id, false) ?: return "The driver was stored but can't be read back."
+            val info = read(dest, id) ?: return "The driver was stored but can't be read back."
             onImported(info)
             val warn = if (minApi > Build.VERSION.SDK_INT) "\nWarning: it asks for Android API $minApi and this phone has ${Build.VERSION.SDK_INT}." else ""
             return "Imported: ${info.label}$warn\nPick it in the Drivers list and press Use. It applies the next time the game starts."

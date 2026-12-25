@@ -2,37 +2,17 @@ package com.freecrane.adrenotest
 
 import android.app.ActivityManager
 import android.content.Context
-import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 
 object Util {
 
-    // Copies the driver out of the app's assets once per app install. Overwriting a .so
-    // that is already loaded into a process crashes it.
-    fun installDriver(ctx: Context): Pair<File, String> {
-        val dir = File(ctx.filesDir, "driver").apply { mkdirs() }
-        val stamp = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime.toString()
-        val marker = File(dir, ".installed")
-        if (!marker.exists() || marker.readText() != stamp) {
-            for (n in ctx.assets.list("driver") ?: emptyArray()) {
-                ctx.assets.open("driver/$n").use { i ->
-                    File(dir, n).outputStream().use { o -> i.copyTo(o) }
-                }
-            }
-            marker.writeText(stamp)
-        }
-        val meta = JSONObject(File(dir, "meta.json").readText())
-        return dir to meta.getString("libraryName")
-    }
-
     // returns [tmpDir, hookDir, driverDir, driverName]
     fun paths(ctx: Context, custom: Boolean): List<String> {
         val tmp = File(ctx.codeCacheDir, "adreno").apply { mkdirs() }
         val hook = ctx.applicationInfo.nativeLibraryDir
         return if (custom) {
-            installDriver(ctx)                       // keeps the bundled copy in place
             val d = Drivers.active(ctx)
             if (d.id == Drivers.SYSTEM_ID) listOf("$tmp/", "$hook/", "", "")     // the phone's own driver
             else listOf("$tmp/", "$hook/", "${d.dir}/", d.library)

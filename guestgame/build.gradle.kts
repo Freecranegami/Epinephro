@@ -8,7 +8,7 @@ android {
 
     defaultConfig {
         applicationId = "com.freecrane.guestgame"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 28
         versionCode = 1
         versionName = "1.0"
