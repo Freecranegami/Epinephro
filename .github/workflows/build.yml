@@ -47,6 +47,16 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/adrenotest.apk
           cp guestgame/build/outputs/apk/debug/guestgame-debug.apk dist/guestgame.apk
+      - name: Check the signing script with a throwaway key
+        run: |
+          export RELEASE_KEY_PASS=throwaway-only
+          t=$(mktemp -d)
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          keytool -genkeypair -keystore $t/k.p12 -storetype PKCS12 -alias epinephro -keyalg RSA -keysize 2048 -validity 2 -dname CN=Test -storepass:env RELEASE_KEY_PASS -keypass:env RELEASE_KEY_PASS
+          "$apksigner" rotate --out $t/lineage --old-signer --ks app/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android \
+            --new-signer --ks $t/k.p12 --ks-key-alias epinephro --ks-pass env:RELEASE_KEY_PASS
+          cp dist/adrenotest.apk $t/test.apk
+          RELEASE_KEY_B64=$(base64 -w0 $t/k.p12) RELEASE_LINEAGE_B64=$(base64 -w0 $t/lineage) bash tools/sign_release.sh $t/test.apk
       - name: Backup download (zipped)
         uses: actions/upload-artifact@v4
         with:
@@ -55,6 +65,9 @@ jobs:
       - name: Publish a versioned release (main app only) when RELEASE names a new tag
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_KEY_B64: ${{ secrets.RELEASE_KEY_B64 }}
+          RELEASE_KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
+          RELEASE_LINEAGE_B64: ${{ secrets.RELEASE_LINEAGE_B64 }}
         run: |
           # RELEASE: line 1 tag, line 2 title, line 3 "new" or "replace" (recreate an existing release), then the notes
           [ -f RELEASE ] || exit 0
@@ -67,4 +80,22 @@ jobs:
           # the released app is a separate build with its own package name
           gradle :app:assembleDebug --no-daemon -PappId=com.freecrane.epinephro -PappLabel=Epinephro
           cp app/build/outputs/apk/debug/app-debug.apk epinephro.apk
+          bash tools/sign_release.sh epinephro.apk
           gh release create "$tag" epinephro.apk --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+      # Run the workflow by hand (Actions > build > Run workflow) to get the released app signed as a release would
+      # be, without publishing anything. For testing the update over an installed copy.
+      - name: Signed test build
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_KEY_B64: ${{ secrets.RELEASE_KEY_B64 }}
+          RELEASE_KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
+          RELEASE_LINEAGE_B64: ${{ secrets.RELEASE_LINEAGE_B64 }}
+        run: |
+          gradle :app:assembleDebug --no-daemon -PappId=com.freecrane.epinephro -PappLabel=Epinephro
+          cp app/build/outputs/apk/debug/app-debug.apk epinephro-signed-test.apk
+          bash tools/sign_release.sh epinephro-signed-test.apk
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: signed-test
+          path: epinephro-signed-test.apk

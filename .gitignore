@@ -7,3 +7,7 @@ local.properties
 app/src/main/jniLibs/
 build/angle-work/
 __pycache__/
+
+# signing keys never go into the repository
+*.p12
+*.lineage
