@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "com.freecrane.guestgame"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.freecrane.guestgame"

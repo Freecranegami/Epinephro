@@ -73,7 +73,7 @@ object Theme {
 
 // A Material 3 slider that behaves like the old SeekBar: whole numbers from 0 to max, `progress`, a change callback and a
 // callback for when the finger is lifted. The value is shown in a text above it, so the slider's own label stays off.
-class M3Seek(ctx: Context, max: Int, start: Int, onChange: (Int) -> Unit) : Slider(ctx) {
+class M3Seek(ctx: Context, max: Int, start: Int, onChange: (Int) -> Unit) : Slider(android.view.ContextThemeWrapper(ctx, R.style.ThemeOverlay_Epi_Slider)) {
     var onStop: ((Int) -> Unit)? = null
     init {
         valueFrom = 0f

@@ -19,7 +19,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
+          gradle-version: 8.9
       - name: Fetch ANGLE (OpenGL ES on Vulkan)
         env:
           GH_TOKEN: ${{ github.token }}

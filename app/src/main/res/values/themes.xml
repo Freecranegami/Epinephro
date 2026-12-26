@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Material 3 (see Theme.kt): the dark scheme keeps the app's original dark colours, magenta is the primary colour. -->
-    <style name="Theme.Epi.Dark" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Epi.Dark" parent="Theme.Material3Expressive.Dark.NoActionBar">
         <item name="colorPrimary">#FFE3A9FF</item>
         <item name="colorOnPrimary">#FF4B0F68</item>
         <item name="colorPrimaryContainer">#FF67258A</item>
@@ -29,7 +29,7 @@
         <item name="colorSurfaceContainerHighest">#FF252B36</item>
         <item name="android:windowBackground">@color/epi_bg_dark</item>
     </style>
-    <style name="Theme.Epi.Light" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Theme.Epi.Light" parent="Theme.Material3Expressive.Light.NoActionBar">
         <item name="colorPrimary">#FF9A2FBA</item>
         <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorPrimaryContainer">#FFF6D8FF</item>
@@ -56,6 +56,25 @@
         <item name="colorSurfaceContainerHigh">#FFE9EBF1</item>
         <item name="colorSurfaceContainerHighest">#FFE1E4EC</item>
         <item name="android:windowBackground">@color/epi_bg_light</item>
+    </style>
+    <!-- Material 3 Expressive sizes picked per control (see Expressive.kt) -->
+    <style name="ThemeOverlay.Epi.PlayButton" parent="">
+        <item name="materialButtonStyle">@style/Widget.Epi.Button.Large</item>
+    </style>
+    <style name="Widget.Epi.Button.Large" parent="Widget.Material3Expressive.Button">
+        <item name="materialSizeOverlay">@style/SizeOverlay.Material3Expressive.Button.Large</item>
+    </style>
+    <style name="ThemeOverlay.Epi.WideButton" parent="">
+        <item name="materialButtonStyle">@style/Widget.Epi.Button.Medium</item>
+    </style>
+    <style name="Widget.Epi.Button.Medium" parent="Widget.Material3Expressive.Button">
+        <item name="materialSizeOverlay">@style/SizeOverlay.Material3Expressive.Button.Medium</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Choice" parent="">
+        <item name="materialButtonStyle">@style/Widget.Material3Expressive.Button.TonalButton</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Slider" parent="">
+        <item name="sliderStyle">@style/Widget.Material3Expressive.Slider.Small</item>
     </style>
     <color name="epi_bg_dark">#FF101318</color>
     <color name="epi_bg_light">#FFF2F3F7</color>

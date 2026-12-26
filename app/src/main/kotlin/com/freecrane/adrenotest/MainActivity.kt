@@ -250,6 +250,8 @@ class MainActivity : Activity() {
     private fun importFiles(uris: List<Uri>) {
         busy = true
         outView.text = "Importing... large games can take several minutes."
+        val wait = MaterialAlertDialogBuilder(this).setTitle("Importing").setMessage("Large games can take several minutes.")
+            .setView(loading()).setCancelable(false).show()
         Thread {
             val msg = try {
                 Importer.importAll(this, uris) { p -> runOnUiThread { outView.text = p } }
@@ -257,6 +259,7 @@ class MainActivity : Activity() {
                 "Import failed: $e"
             }
             runOnUiThread {
+                try { wait.dismiss() } catch (_: Throwable) { }
                 outView.text = msg
                 busy = false
                 refreshPage()
@@ -568,7 +571,7 @@ class MainActivity : Activity() {
 
     private fun listDrivers(repo: DriverRepo.Repo) {
         var cancelled = false
-        val wait = MaterialAlertDialogBuilder(this).setTitle(repo.title).setMessage("Looking for drivers...")
+        val wait = MaterialAlertDialogBuilder(this).setTitle(repo.title).setMessage("Looking for drivers...").setView(loading())
             .setNegativeButton("Cancel") { _, _ -> cancelled = true }.setCancelable(false).show()
         Thread {
             val found = try { Result.success(DriverRepo.assets(repo.path)) } catch (t: Throwable) { Result.failure(t) }
@@ -591,11 +594,21 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun loading(): android.view.View = android.widget.FrameLayout(this).apply {
+        setPadding(0, dp(16), 0, 0)
+        addView(com.google.android.material.loadingindicator.LoadingIndicator(this@MainActivity),
+            android.widget.FrameLayout.LayoutParams(dp(64), dp(64), android.view.Gravity.CENTER))
+    }
+
     private fun downloadDriver(a: DriverRepo.Asset) {
         if (driverDownloading) { outView.text = "A driver is already downloading."; return }
         driverDownloading = true
         val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply { isIndeterminate = true }
+        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+            isIndeterminate = true
+            trackThickness = dp(8); trackCornerRadius = dp(4)
+            setWaveAmplitude(dp(3)); setWavelength(dp(40)); setWaveSpeed(dp(20))
+        }
         val wrap = LinearLayout(this).apply {
             setPadding(dp(24), dp(16), dp(24), 0)
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -1036,6 +1049,7 @@ class MainActivity : Activity() {
                 .setBottomLeftCorner(round, bottom).setBottomRightCorner(round, bottom).build()
             (v.layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(if (last) 0 else 2)
             val row = v.getChildAt(0)
+            v.tag = Pair(top, bottom)
             if (row.foreground != null) row.foreground = cardRipple(top, bottom)
         }
         b.addView(g, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(if (title == null) 10 else 0) })
@@ -1070,6 +1084,14 @@ class MainActivity : Activity() {
     }
 
     // the press highlight of a card's row, cut to the card's corners (a plain row ripple is a square)
+    private fun morph(row: android.view.View) {
+        val mc = row.parent as com.google.android.material.card.MaterialCardView
+        Expressive.morphOnPress(row, mc,
+            { @Suppress("UNCHECKED_CAST") (mc.tag as? Pair<Float, Float>) ?: Pair(dp(16).toFloat(), dp(16).toFloat()) },
+            { (row.foreground as? android.graphics.drawable.RippleDrawable)?.findDrawableByLayerId(android.R.id.mask) as? android.graphics.drawable.GradientDrawable },
+            dp(28).toFloat())
+    }
+
     private fun cardRipple(top: Float, bottom: Float): android.graphics.drawable.Drawable {
         val tv = android.util.TypedValue()
         theme.resolveAttribute(android.R.attr.colorControlHighlight, tv, true)
@@ -1095,6 +1117,7 @@ class MainActivity : Activity() {
         }
         mc.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         b.addView(mc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        if (onClick != null) morph(c)
         return c
     }
 
@@ -1116,9 +1139,10 @@ class MainActivity : Activity() {
 
     private fun toggle(b: LinearLayout, title: String, sub: String?, get: () -> Boolean, flip: () -> Unit) {
         val c = card(b, null)
-        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        val sw = Expressive.switch(this)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf(cur.first, Theme.mix(cCard, cSub, 0.25f)))
+        sw.thumbIconTintList = android.content.res.ColorStateList.valueOf(cur.first)
         sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(android.graphics.Color.WHITE, cSub))
         var guard = false
         sw.isChecked = get()
@@ -1131,6 +1155,7 @@ class MainActivity : Activity() {
         c.setOnClickListener { sw.toggle() }
         c.isClickable = true
         c.foreground = cardRipple(dp(16).toFloat(), dp(16).toFloat())
+        morph(c)
         addRowTexts(c, title, sub)
         c.addView(sw)
     }
@@ -1141,34 +1166,46 @@ class MainActivity : Activity() {
         val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
         val c = card(b, null)
         val mc = c.parent as com.google.android.material.card.MaterialCardView
-        mc.radius = dp(28).toFloat()
+        fun corner(on: Boolean) = dp(if (on) 44 else 20).toFloat()
         (mc.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(8); bottomMargin = dp(8) }
         c.setPadding(dp(22), dp(18), dp(20), dp(18))
         val name = label(title, 18f, cText, true)
         val info = label(sub ?: "", 13f, cSub).apply { setPadding(0, dp(3), 0, 0) }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(name); if (!sub.isNullOrEmpty()) addView(info) }
         c.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(12) })
-        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        val sw = Expressive.switch(this)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf(onFill, Theme.mix(cCard, cSub, 0.25f)))
         sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(fill, cSub))
-        fun paint(on: Boolean) {
-            mc.setCardBackgroundColor(if (on) fill else cCard)
+        sw.thumbIconTintList = android.content.res.ColorStateList.valueOf(onFill)
+        fun paint(on: Boolean, move: Boolean) {
             name.setTextColor(if (on) onFill else cText)
             info.setTextColor(if (on) onFill else cSub)
+            if (!move) { mc.setCardBackgroundColor(if (on) fill else cCard); mc.radius = corner(on); return }
+            val from = mc.radius
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 280
+                interpolator = android.view.animation.OvershootInterpolator(1.6f)
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    mc.radius = from + (corner(on) - from) * f
+                    mc.setCardBackgroundColor(Theme.mix(if (on) cCard else fill, if (on) fill else cCard, f.coerceIn(0f, 1f)))
+                }
+                start()
+            }
         }
         var guard = false
-        sw.isChecked = get(); paint(sw.isChecked)
+        sw.isChecked = get(); paint(sw.isChecked, false)
         sw.setOnCheckedChangeListener { _, _ ->
             if (guard) return@setOnCheckedChangeListener
             holdRefresh()
             quietly(flip)
             guard = true; sw.isChecked = get(); guard = false
-            paint(sw.isChecked)
+            paint(sw.isChecked, true)
             refreshPage()
         }
         c.isClickable = true
-        c.foreground = cardRipple(dp(28).toFloat(), dp(28).toFloat())
+        c.foreground = cardRipple(corner(get()), corner(get()))
         c.setOnClickListener { sw.toggle() }
         c.addView(sw)
     }
@@ -1181,24 +1218,33 @@ class MainActivity : Activity() {
         addRowTexts(c, title, sub)
         val fill = cur.first
         val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
+        val themed = android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_Choice)
+        val checked = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         labels.indices.chunked(perRow).forEachIndexed { r, items ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val row = com.google.android.material.button.MaterialButtonToggleGroup(this).apply { isSingleSelection = true }
+            var chosen = android.view.View.NO_ID
             for (i in items) {
-                val on = i == current
-                val chip = label(labels[i], 13f, if (on) onFill else cText, on).apply {
-                    gravity = android.view.Gravity.CENTER
-                    minHeight = dp(40)
-                    setPadding(dp(4), dp(6), dp(4), dp(6))
-                    background = roundBg(if (on) fill else cBar, if (on) 20 else 8)
-                    foreground = cardRipple(dp(if (on) 20 else 8).toFloat(), dp(if (on) 20 else 8).toFloat())
-                    isClickable = true; isFocusable = true; isSelected = on
+                val btn = com.google.android.material.button.MaterialButton(themed).apply {
+                    id = android.view.View.generateViewId()
+                    text = labels[i]; isAllCaps = false; textSize = 13f; maxLines = 1
+                    isCheckable = true
+                    minWidth = 0; minimumWidth = 0
+                    setPadding(dp(2), 0, dp(2), 0)
+                    backgroundTintList = android.content.res.ColorStateList(checked, intArrayOf(fill, cBar))
+                    setTextColor(android.content.res.ColorStateList(checked, intArrayOf(onFill, cText)))
                     contentDescription = "$title: ${labels[i]}"
-                    setOnClickListener { quietly { onPick(i) }; ui.post { refreshPage() } }
+                    setOnClickListener { holdRefresh(); quietly { onPick(i) }; refreshPage() }   // the shapes finish moving first
                 }
-                row.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (row.childCount > 0) leftMargin = dp(3) })
+                if (i == current) chosen = btn.id
+                row.addView(btn, LinearLayout.LayoutParams(0, dp(48), 1f))
             }
-            repeat(perRow - items.size) { row.addView(android.widget.Space(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(3) }) }
-            c.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (r == 0) 10 else 3) })
+            if (chosen != android.view.View.NO_ID) { row.check(chosen); row.isSelectionRequired = true }
+            val whole = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(row, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, items.size.toFloat()))
+                if (items.size < perRow) addView(android.widget.Space(this@MainActivity), LinearLayout.LayoutParams(0, 1, (perRow - items.size).toFloat()))
+            }
+            c.addView(whole, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (r == 0) 10 else 2) })
         }
     }
 
@@ -1282,33 +1328,13 @@ class MainActivity : Activity() {
         }
     }
 
-    // The EGSR presets as segmented buttons; none is marked after the tuning has been changed by hand.
+    // The EGSR presets; none is marked after the tuning has been changed by hand.
     private fun egsrPresets(b: LinearLayout) {
-        val c = card(b, null)
-        c.orientation = LinearLayout.VERTICAL
-        c.gravity = android.view.Gravity.START
         val current = Tweaks.ep2Looks.indexOfFirst { look -> look.second.indices.all { it == 4 || Tweaks.ep2(this, it) == look.second[it] } }
-        c.addView(label("EGSR preset" + if (current < 0) " (custom)" else "", 16f, cText))
-        val seg = com.google.android.material.button.MaterialButtonToggleGroup(this).apply { isSingleSelection = true }
-        val ids = Tweaks.ep2Looks.map { look ->
-            val btn = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                id = android.view.View.generateViewId()
-                text = look.first.substringBefore(" ("); isAllCaps = false; setTextColor(cText)
-                setPadding(dp(4), 0, dp(4), 0)
-            }
-            seg.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            btn.id
-        }
-        if (current >= 0) seg.check(ids[current])
-        seg.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked) return@addOnButtonCheckedListener
-            val n = ids.indexOf(id)
-            holdRefresh()
+        choices(b, "EGSR preset" + if (current < 0) " (custom)" else "", null, Tweaks.ep2Looks.map { it.first.substringBefore(" (") }, current) { n ->
             Tweaks.setEp2Look(this, n)
             outView.text = "EGSR preset: ${Tweaks.ep2Looks[n].first}. Applies the next time the game starts."
-            refreshPage()
         }
-        c.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
     private fun addFrameGen(b: LinearLayout, withDll: Boolean) {
@@ -1386,7 +1412,7 @@ class MainActivity : Activity() {
                 }
                 box.addView(row)
             } else if (p.type == "bool" || p.ui == "checkbox") {
-                val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply { text = p.label; setTextColor(cText); isChecked = cur[0] != 0.0; setPadding(0, dp(8), 0, dp(8)) }
+                val sw = Expressive.switch(this).apply { text = p.label; setTextColor(cText); isChecked = cur[0] != 0.0; setPadding(0, dp(8), 0, dp(8)) }
                 sw.setOnCheckedChangeListener { _, on -> quietly { Epi.setValue(this, e.id, p.name, doubleArrayOf(if (on) 1.0 else 0.0)) } }
                 box.addView(sw)
             } else {
@@ -1513,14 +1539,13 @@ class MainActivity : Activity() {
             toggle(g, "OpenGL ES via ANGLE", "For games that use OpenGL ES instead of Vulkan: translates it to Vulkan so it runs on the custom driver and the layer. Experimental. The first start afterwards rewrites the game's libraries.",
                 { Tweaks.angle(this) }) { Tweaks.setAngle(this, !Tweaks.angle(this)) }
         }
-        val download = com.google.android.material.button.MaterialButton(this).apply {
+        val download = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_WideButton)).apply {
             text = "Download drivers"; isAllCaps = false; textSize = 16f
             backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.MAGENTA)
             setTextColor(android.graphics.Color.WHITE)
-            cornerRadius = dp(28)
             setOnClickListener { chooseDriverRepo() }
         }
-        b.addView(download, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(12) })
+        b.addView(download, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
         group(b, "If a game misbehaves") { g ->
             toggle(g, "Game's own storage folders", "Gives the game its own files, cache, databases and preferences like a real install, instead of sharing this app's. Saves a game kept in the shared folders before are not seen with this on; turn it off to get them back.",
                 { Tweaks.gpaths(this) }) { Tweaks.setGpaths(this, !Tweaks.gpaths(this)); outView.text = "Game storage folders ${if (Tweaks.gpaths(this)) "ON" else "OFF"}. Applies the next time the game starts." }
@@ -1596,7 +1621,7 @@ class MainActivity : Activity() {
                 setImageBitmap(GameMeta.icon(this@MainActivity, pkg))
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(20).toFloat()) }
+                    override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(28).toFloat()) }
                 }
                 clipToOutline = true
             }
@@ -1609,15 +1634,11 @@ class MainActivity : Activity() {
                 try { tile.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) } catch (t: Throwable) { }
                 showPage("game:$pkg"); true
             }
+            Expressive.squish(tile)
             grid.addView(tile, lp())
         }
-        val add = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL; isClickable = true }
-        add.addView(label("+", 34f, cSub).apply { gravity = android.view.Gravity.CENTER; background = roundBg(cCard, 20) }, LinearLayout.LayoutParams(dp(84), dp(84)))
-        add.addView(label("Add game", 13f, cSub).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
-        add.setOnClickListener { pickApk() }
-        grid.addView(add, lp())
         if (games.isEmpty()) {
-            box.addView(label("No games yet. Tap + to import one (its APK files and OBB).", 14f, cSub).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
+            box.addView(label("No games yet. Tap Add game to import one (its APK files and OBB).", 14f, cSub).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
         } else {
             box.addView(label("Tap a game to play. Press and hold for its settings.", 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
         }
@@ -1657,9 +1678,9 @@ class MainActivity : Activity() {
         val pair = Theme.pairFor(c.title)
         val row = card(b) { showPage("sec:${c.id}:$pkg") }
         row.addView(android.widget.ImageView(this).apply {
-            setImageResource(c.icon); setColorFilter(Theme.accentText(pair)); setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Theme.mix(cCard, pair.first, 0.22f)) }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(16) })
+            setImageResource(c.icon); setColorFilter(Theme.accentText(pair)); setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = Expressive.shape(c.id, Theme.mix(cCard, pair.first, 0.3f))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(16) })
         row.addView(texts(c.title, summary(c.id)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_chevron); setColorFilter(cSub) }, LinearLayout.LayoutParams(dp(24), dp(24)))
     }
@@ -1678,12 +1699,12 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(64), dp(64)).apply { rightMargin = dp(16) })
             top.addView(texts(GameMeta.name(this, pkg), Engines.read(File(filesDir, "guests/$pkg"))?.let { Engines.hint(it) } ?: pkg), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             head.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            val play = com.google.android.material.button.MaterialButton(this).apply {
+            val play = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_PlayButton)).apply {
                 text = "Play"; isAllCaps = false; setIconResource(R.drawable.ic_play)
                 iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
                 setOnClickListener { playGame(pkg) }
             }
-            head.addView(play, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(12) })
+            head.addView(play, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
         }
         box.addView(label("Settings here are for this game only. Anything you never change follows the defaults from the menu.", 12f, cSub).apply { setPadding(dp(8), dp(4), dp(8), dp(12)) })
         group(box, null) { g -> for (c in categories) categoryRow(g, c, pkg) }
@@ -1738,7 +1759,7 @@ class MainActivity : Activity() {
     private fun overridePage(box: LinearLayout, pkg: String) {
         header(box, "Override files")
         val c = card(box, null)
-        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        val sw = Expressive.switch(this)
         sw.isChecked = Overrides.enabled(this, pkg)
         sw.setOnCheckedChangeListener { _, on ->
             holdRefresh(); Overrides.setEnabled(this, pkg, on)
@@ -1897,7 +1918,8 @@ class MainActivity : Activity() {
         if (before < 0) return
         v.alpha = 0f
         v.translationX = dp(if (depth > before) 32 else if (depth < before) -32 else 0).toFloat()
-        v.animate().alpha(1f).translationX(0f).setDuration(180).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        v.animate().alpha(1f).setDuration(140).start()
+        if (depth != before) Expressive.spring(v, androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_X, 0f, 700f, 0.78f)
     }
 
     private fun buildPage(keepScroll: Boolean = false) {
@@ -1910,6 +1932,13 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(24)) }
         cur = pairForPage(page)
         if (::scrim.isInitialized) markDrawer()
+        val headline = label(pageTitle(page), 36f, cText, true).apply { setPadding(dp(8), dp(20), dp(8), dp(if (pageSubtitle(page) == null) 16 else 2)) }
+        val showHeadline = !page.startsWith("game:")        // a game's page starts with its own card
+        if (showHeadline) {
+            box.addView(headline)
+            pageSubtitle(page)?.let { box.addView(label(it, 14f, cAccent, true).apply { setPadding(dp(8), 0, dp(8), dp(16)) }) }
+            toolbar.subtitle = null
+        }
         when {
             page == "games" -> gamesPage(box)
             categories.any { it.id == page } -> addSection(box, page, null)
@@ -1930,7 +1959,30 @@ class MainActivity : Activity() {
             content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             enterPage(sc)
         }
+        val sc = pageScroll
+        if (sc != null) {
+            fun handOver(y: Int) { toolbar.setTitleTextColor(Theme.mix(cBg and 0x00FFFFFF, cText, if (showHeadline) (y / dp(64).toFloat()).coerceIn(0f, 1f) else 1f)) }
+            sc.setOnScrollChangeListener { _, _, y, _, _ -> handOver(y) }
+            handOver(if (keepScroll) sc.scrollY else 0)
+        }
+        for (i in content.childCount - 1 downTo 1) content.removeViewAt(i)
+        if (page == "games") addGameButton(box, !keepScroll)
         if (page == "games") loadGameMeta()
+    }
+
+    private fun addGameButton(box: LinearLayout, arriving: Boolean) {
+        box.setPadding(box.paddingLeft, box.paddingTop, box.paddingRight, dp(120))     // room to scroll clear of the button
+        val fab = com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton(this, null, com.google.android.material.R.attr.extendedFloatingActionButtonMediumStyle).apply {
+            text = "Add game"; isAllCaps = false
+            setIconResource(R.drawable.ic_add)
+            setOnClickListener { pickApk() }
+        }
+        content.addView(fab, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.BOTTOM or android.view.Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
+        if (!arriving) return
+        fab.scaleX = 0.6f; fab.scaleY = 0.6f
+        Expressive.spring(fab, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_X, 1f, 500f, 0.6f)
+        Expressive.spring(fab, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_Y, 1f, 500f, 0.6f)
     }
 
     // Settings are read and written through Prefs; while a game's page is open its package is the scope.
@@ -2073,7 +2125,7 @@ class MainActivity : Activity() {
     // The light mode switch: one global setting (never per game). It rebuilds the screen in the other colours.
     private fun lightRow(parent: LinearLayout) {
         val pair = Theme.pairFor("games")
-        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
+        val sw = Expressive.switch(this)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(14), dp(12)); isClickable = true
@@ -2146,7 +2198,7 @@ class MainActivity : Activity() {
         prepareLogFolder()
         Tweaks.migrateStorageDefault(this)
         try { actionBar?.hide() } catch (t: Throwable) { }
-        window.statusBarColor = cBar
+        window.statusBarColor = cBg
         window.navigationBarColor = cBg
         // dark icons on the light bars in light mode
         window.decorView.systemUiVisibility = if (Theme.light)
@@ -2158,7 +2210,7 @@ class MainActivity : Activity() {
         // top app bar (Material 3)
         toolbar = com.google.android.material.appbar.MaterialToolbar(this).apply {
             title = "Epinephro"
-            setBackgroundColor(cBar)
+            setBackgroundColor(cBg)
             setNavigationIcon(R.drawable.ic_menu)
             setNavigationIconTint(cText)
             setTitleTextColor(cText)

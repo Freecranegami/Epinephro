@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.freecrane.adrenotest"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         // The build the Actions tab gives you keeps the old id (com.freecrane.adrenotest); the release build passes -PappId=com.freecrane.epinephro
@@ -59,8 +59,10 @@ android {
 
 dependencies {
     // Material 3 for the screens of the app (the games never see it: they load from their own class loader)
-    implementation("com.google.android.material:material:1.12.0")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.graphics:graphics-shapes:1.0.1")       // the Material Expressive shapes
+    implementation("androidx.dynamicanimation:dynamicanimation:1.1.0")   // spring motion
     // FusionHUD (the performance overlay) needs these
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 }
