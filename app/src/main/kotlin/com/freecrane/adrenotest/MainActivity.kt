@@ -761,7 +761,7 @@ class MainActivity : Activity() {
 
     private fun chooseUpscaler(out: TextView): Unit = pick("Upscaler", Tweaks.upscalers, Tweaks.upscaler(this)) { which ->
         Tweaks.setUpscaler(this, which)
-        out.text = if (which == 0) "Upscaler OFF. Applies the next time the game starts."
+        out.text = if (which == 0) "No upscaler: Android does a plain scale. Applies the next time the game starts."
         else "Upscaler: ${Tweaks.upscalers[which]}. Whenever the game renders smaller than the screen (the Resolution you set here, " +
             "or the game's own resolution option) the picture is upscaled to the screen. " +
             (if (Tweaks.resW(this) <= 0 && which != 6) "With Resolution on Native it only works if the game itself is set below the screen size. " else "") +
@@ -1338,7 +1338,7 @@ class MainActivity : Activity() {
         // each upscaler's own settings are shown only while it is the one chosen (their stored values are kept either way)
         val up = Tweaks.upscaler(this)
         group(b, "Upscaling") { g ->
-            action(g, "Upscaler", Tweaks.upscalers[up].substringBefore(" (") + ". Enlarges a smaller game picture to fill the screen") { chooseUpscaler(outView) }
+            action(g, "Upscaler", if (up == 0) "None. A smaller game picture gets Android's plain scaling" else Tweaks.upscalers[up].substringBefore(" (") + ". Enlarges a smaller game picture to fill the screen") { chooseUpscaler(outView) }
             if (up == 5 || up == 6) {
                 egsrPresets(g)
                 action(g, "EGSR tuning", "Edge strength and limits, texture sharpness, split-screen compare") { chooseEpiSr2(outView) }
@@ -1707,7 +1707,7 @@ class MainActivity : Activity() {
     private fun summary(id: String): String = when (id) {
         "graphics" -> {
             val rw = Tweaks.resW(this); val rh = Tweaks.resH(this); val up = Tweaks.upscaler(this)
-            (if (rw > 0 && rh > 0) "$rw x $rh" else "Native") + " · " + (if (up == 0) "Upscaler off" else Tweaks.upscalers[up].substringBefore(" ("))
+            (if (rw > 0 && rh > 0) "$rw x $rh" else "Native") + " · " + (if (up == 0) "No upscaler" else Tweaks.upscalers[up].substringBefore(" ("))
         }
         "epi" -> {
             val n = if (Epi.master(this)) Epi.enabledCount(this) else 0
