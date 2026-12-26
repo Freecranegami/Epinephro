@@ -97,9 +97,9 @@ class FileManagerActivity : Activity() {
             setNavigationOnClickListener { finish() }
         }
         window.statusBarColor = Theme.bar
-        window.navigationBarColor = Theme.bg
-        window.decorView.systemUiVisibility = if (Theme.light)
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or (if (Theme.light)
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         val rootView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
@@ -109,6 +109,12 @@ class FileManagerActivity : Activity() {
             addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         setContentView(rootView)
+        listView.clipToPadding = false      // files scroll behind the see-through navigation bar
+        rootView.setOnApplyWindowInsetsListener { v, insets ->
+            v.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
+            listView.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+            insets
+        }
         refresh()
     }
 

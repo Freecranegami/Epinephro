@@ -1887,6 +1887,21 @@ class MainActivity : Activity() {
         am?.runningAppProcesses?.any { it.processName == "$packageName:guest" && it.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE } == true
     } catch (t: Throwable) { false }
 
+    // The licence texts of everything that travels inside the APK (assets/licenses, one file each, "Name - Licence").
+    private fun licencesPage(box: LinearLayout) {
+        box.addView(label("Epinephro is built on other people's work. Each part keeps its own licence. The source is at github.com/Freecranegami/Epinephro.", 14f, cSub).apply { setPadding(dp(8), dp(4), dp(8), dp(12)) })
+        group(box, null) { g ->
+            for (file in (assets.list("licenses") ?: emptyArray()).sortedWith(compareBy({ !it.startsWith("Epinephro") }, { it.lowercase() }))) {
+                val name = file.removeSuffix(".txt")
+                val title = name.substringBefore(" - ")
+                action(g, title, name.substringAfter(" - ", "").ifEmpty { null }) {
+                    val text = try { assets.open("licenses/$file").bufferedReader().use { it.readText() } } catch (t: Throwable) { "Couldn't read this licence." }
+                    sheet(title, null) { sheetBox, _ -> sheetBox.addView(label(text, 12f, cSub).apply { setPadding(dp(8), 0, dp(8), 0) }) }
+                }
+            }
+        }
+    }
+
     private fun toolsPage(box: LinearLayout) {
         header(box, "Games")
         action(box, "Import game", "APK files and OBB") { pickApk() }
@@ -1921,6 +1936,7 @@ class MainActivity : Activity() {
         p == "games" -> "Games"
         p == "tools" -> "Tools"
         p == "diag" -> "Diagnostics"
+        p == "licences" -> "Licences"
         p.startsWith("game:") -> GameMeta.name(this, p.removePrefix("game:"))
         p.startsWith("sec:") -> categories.first { it.id == p.split(':')[1] }.title
         p.startsWith("override:") -> "Override files"
@@ -1984,6 +2000,7 @@ class MainActivity : Activity() {
             page.startsWith("sec:") -> addSection(box, page.split(':')[1], pageGame(page))
             page == "tools" -> toolsPage(box)
             page == "diag" -> diagPage(box)
+            page == "licences" -> licencesPage(box)
             page.startsWith("game:") -> gameSettingsPage(box, page.removePrefix("game:"))
             page.startsWith("override:") -> overridePage(box, page.removePrefix("override:"))
         }
@@ -2000,7 +2017,9 @@ class MainActivity : Activity() {
         }
         for (i in content.childCount - 1 downTo 1) content.removeViewAt(i)
         closeAddMenu = null
+        addColumn = null
         if (page == "games") addGameButton(box, !keepScroll)
+        clearGestureBar()
         if (page == "games") loadGameMeta()
     }
 
@@ -2047,6 +2066,7 @@ class MainActivity : Activity() {
         layer.addView(scrim, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         layer.addView(column, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.Gravity.BOTTOM or android.view.Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
+        addColumn = column
         content.addView(layer, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (arriving) pop(fab)
     }
@@ -2266,10 +2286,10 @@ class MainActivity : Activity() {
         Tweaks.migrateStorageDefault(this)
         try { actionBar?.hide() } catch (t: Throwable) { }
         window.statusBarColor = cBg
-        window.navigationBarColor = cBg
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         // dark icons on the light bars in light mode
-        window.decorView.systemUiVisibility = if (Theme.light)
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or (if (Theme.light)
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
 
         val out = TextView(this).apply { textSize = 12f; setTextColor(cText); setTextIsSelectable(true) }
         outView = out
@@ -2306,6 +2326,7 @@ class MainActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
                 statusPanel.visibility = if (s.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                clearGestureBar()
             }
         })
 
@@ -2331,6 +2352,7 @@ class MainActivity : Activity() {
             addView(drawerHeader("More"))
             addView(drawerItem("Tools and logs", "tools"), lp())
             addView(drawerItem("Diagnostics", "diag"), lp())
+            addView(drawerItem("Licences", "licences"), lp())
             setPadding(0, 0, 0, dp(24))
         }
         val drawerScroll = ScrollView(this).apply {
@@ -2348,6 +2370,13 @@ class MainActivity : Activity() {
             addView(drawerScroll, android.widget.FrameLayout.LayoutParams(dp(290), ViewGroup.LayoutParams.MATCH_PARENT))
         }
         setContentView(root)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            navBottom = insets.systemWindowInsetBottom
+            v.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
+            drawerPanel.setPadding(0, 0, 0, dp(24) + navBottom)
+            clearGestureBar()
+            insets
+        }
         drawerScroll.translationX = -dp(290).toFloat()
         drawerPanel.translationX = 0f
         drawerSlide = drawerScroll
@@ -2367,4 +2396,16 @@ class MainActivity : Activity() {
     }
 
     private var drawerSlide: android.view.View? = null
+
+    // Pages scroll behind the see-through navigation bar, so the space it covers is added after their last row.
+    private var navBottom = 0
+    private var addColumn: android.view.View? = null
+    private fun clearGestureBar() {
+        if (!::statusPanel.isInitialized) return
+        val panel = statusPanel.visibility == android.view.View.VISIBLE
+        (statusPanel.layoutParams as? LinearLayout.LayoutParams)?.let { it.bottomMargin = dp(12) + navBottom; statusPanel.layoutParams = it }
+        val under = if (panel) 0 else navBottom       // the message panel already stands between the page and the bar
+        pageScroll?.let { it.clipToPadding = false; it.setPadding(0, 0, 0, under) }
+        addColumn?.let { c -> (c.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.bottomMargin = dp(16) + under; c.layoutParams = it } }
+    }
 }
