@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.freecrane.adrenotest"
     compileSdk = 35
+    ndkVersion = "26.1.10909125"    // the one the native code has been built and tested with
 
     defaultConfig {
         // The build the Actions tab gives you keeps the old id (com.freecrane.adrenotest); the release build passes -PappId=com.freecrane.epinephro

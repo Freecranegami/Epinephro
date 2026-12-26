@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.freecrane.guestgame"
     compileSdk = 35
+    ndkVersion = "26.1.10909125"    // the one the native code has been built and tested with
 
     defaultConfig {
         applicationId = "com.freecrane.guestgame"
