@@ -1039,11 +1039,8 @@ class MainActivity : Activity() {
 
     // ----- Material 3 segmented lists: the rows of a group sit together, large corners outside and small ones inside -----
 
-    private fun group(b: LinearLayout, title: String?, build: (LinearLayout) -> Unit) {
-        val g = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        build(g)
-        if (g.childCount == 0) return
-        if (title != null) header(b, title)
+    // Big corners at the ends of a run of cards, small ones between them. Run again when a row is put in or taken out.
+    private fun roundGroup(g: LinearLayout) {
         val n = g.childCount
         for (i in 0 until n) {
             val v = g.getChildAt(i) as? com.google.android.material.card.MaterialCardView ?: continue
@@ -1060,6 +1057,14 @@ class MainActivity : Activity() {
             v.tag = Pair(top, bottom)
             if (row.foreground != null) row.foreground = cardRipple(top, bottom)
         }
+    }
+
+    private fun group(b: LinearLayout, title: String?, build: (LinearLayout) -> Unit) {
+        val g = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        build(g)
+        if (g.childCount == 0) return
+        if (title != null) header(b, title)
+        roundGroup(g)
         b.addView(g, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(if (title == null) 10 else 0) })
     }
 
@@ -1419,15 +1424,61 @@ class MainActivity : Activity() {
             b.addView(label("Each effect costs some speed. Applies the next time the game starts. If the screen goes black, turn the effect off.",
                 12f, cSub).apply { setPadding(dp(8), dp(8), dp(8), 0) })
             for (eg in Epi.groups) group(b, eg.title) { g ->
-                for (e in eg.effects) {
-                    toggle(g, e.name, e.info, { Epi.on(this, e.id) }) { Epi.setOn(this, e.id, !Epi.on(this, e.id)); refreshPage() }
-                    if (Epi.on(this, e.id)) addEpiParams(g, e)
-                }
+                for (e in eg.effects) effectRow(g, e)
             }
         }
         group(b, "Depth capture") { g ->
             toggle(g, "Depth capture", "The game already works out how far away each pixel is (its depth buffer). This keeps the main scene's copy each frame and gives it to the depth effects, which turn it on by themselves. Costs memory bandwidth; does not work if the game's depth is multisampled (MSAA). Experimental.", { Tweaks.depthCap(this) }) { toggleDepthCap(outView); refreshPage() }
             if (Tweaks.depthCap(this)) toggle(g, "Depth capture: half size", "Copies depth at half width and height, a quarter of the data. Edges in SSAO and GI get slightly softer. Try it if frame times suffer", { Tweaks.depthHalf(this) }) { toggleDepthHalf(outView) }
+        }
+    }
+
+    // An effect's switch with its settings under it. Switching puts them in or takes them out right there, without
+    // rebuilding the page, so it works while the page is being scrolled.
+    private fun effectRow(g: LinearLayout, e: Epi.Effect) {
+        var row: android.view.View? = null
+        var panel: android.view.View? = null
+        fun add(): android.view.View {
+            addEpiParams(g, e)
+            val p = g.getChildAt(g.childCount - 1)
+            g.removeView(p)
+            g.addView(p, g.indexOfChild(row) + 1)
+            return p
+        }
+        toggle(g, e.name, e.info, { Epi.on(this, e.id) }) {
+            Epi.setOn(this, e.id, !Epi.on(this, e.id))
+            panel?.let { g.removeView(it) }
+            panel = null
+            if (Epi.on(this, e.id)) {
+                val p = add()
+                panel = p
+                val lp = p.layoutParams as LinearLayout.LayoutParams
+                p.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxOf(0, g.width - lp.leftMargin - lp.rightMargin), android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+                open(p, p.measuredHeight)
+            }
+            roundGroup(g)
+        }
+        row = g.getChildAt(g.childCount - 1)
+        if (Epi.on(this, e.id)) panel = add()
+    }
+
+    // a view grows from nothing to its height
+    private fun open(row: android.view.View, full: Int) {
+        val lp = row.layoutParams
+        if (full <= 0 || lp == null) return
+        val own = lp.height
+        lp.height = 0; row.alpha = 0f
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260
+            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                lp.height = if (f < 1f) (full * f).toInt() else own
+                row.alpha = f
+                row.requestLayout()
+            }
+            start()
         }
     }
 
@@ -1592,8 +1643,8 @@ class MainActivity : Activity() {
         }
         val download = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_WideButton)).apply {
             text = "Download drivers"; isAllCaps = false; textSize = 16f
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.seed)
-            setTextColor(if (android.graphics.Color.luminance(Theme.seed) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(cur.first)
+            setTextColor(if (android.graphics.Color.luminance(cur.first) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
             setOnClickListener { chooseDriverRepo() }
         }
         b.addView(download, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
@@ -1972,21 +2023,9 @@ class MainActivity : Activity() {
 
     private fun refreshPage() {
         ui.removeCallbacks(refreshRunnable)
-        val now = android.os.SystemClock.uptimeMillis()
-        // Rebuilding under a moving finger or a fling stalls the scroll, so the page waits until it is at rest.
-        val wait = maxOf(holdRefreshUntil - now, lastScrollAt + 150 - now, if (fingerDown) 100L else 0L)
+        val wait = holdRefreshUntil - android.os.SystemClock.uptimeMillis()
         if (wait > 0) { ui.postDelayed(refreshRunnable, wait + 20); return }
         buildPage(keepScroll = true)
-    }
-
-    private var fingerDown = false
-    private var lastScrollAt = 0L
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> fingerDown = true
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> fingerDown = false
-        }
-        return super.dispatchTouchEvent(ev)
     }
 
     // The rows of a page, group containers opened up, each named by its first text (its title).
@@ -2008,22 +2047,7 @@ class MainActivity : Activity() {
         for ((name, row) in now) {
             val left = had[name] ?: 0
             if (left > 0) { had[name] = left - 1; continue }
-            val full = row.measuredHeight
-            val lp = row.layoutParams
-            if (full <= 0 || lp == null) continue
-            val own = lp.height
-            lp.height = 0; row.alpha = 0f
-            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 260
-                interpolator = android.view.animation.DecelerateInterpolator(1.6f)
-                addUpdateListener {
-                    val f = it.animatedValue as Float
-                    lp.height = if (f < 1f) (full * f).toInt() else own
-                    row.alpha = f
-                    row.requestLayout()
-                }
-                start()
-            }
+            open(row, row.measuredHeight)
         }
     }
 
@@ -2053,6 +2077,7 @@ class MainActivity : Activity() {
         toolbar.setNavigationOnClickListener { if (inside) onBackPressed() else openDrawer() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(24)) }
         cur = pairForPage(page)
+        theme.applyStyle(Theme.rolesFor(cur.first), true)       // sliders, switches and dialogs made from here on
         resPicture = null; framePicture = null
         if (::scrim.isInitialized) markDrawer()
         when {
@@ -2083,7 +2108,6 @@ class MainActivity : Activity() {
         } else {
             val sc = ScrollView(this).apply { addView(box); isFillViewport = false }
             pageScroll = sc
-            sc.setOnScrollChangeListener { _, _, _, _, _ -> lastScrollAt = android.os.SystemClock.uptimeMillis() }
             content.removeAllViews()
             content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             enterPage(sc)
@@ -2295,11 +2319,14 @@ class MainActivity : Activity() {
             val c = card(g, null)
             c.orientation = LinearLayout.VERTICAL
             c.gravity = android.view.Gravity.START
-            addRowTexts(c, "Accent colour", Theme.accents[Theme.accent].name + ". Settings sections keep their own colours")
+            addRowTexts(c, "Accent colour", Theme.accents[Theme.accent].name)
             Theme.accents.indices.chunked(5).forEach { items ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 for (i in items) row.addView(swatch(i), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 c.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            }
+            toggle(g, "Use accent colour everywhere", "Settings sections drop their own colours and use the accent", { Theme.mono }) {
+                Theme.setMono(this, !Theme.mono); ui.postDelayed({ recreate() }, 350)      // after the switch has moved
             }
         }
     }

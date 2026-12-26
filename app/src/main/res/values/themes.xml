@@ -253,6 +253,266 @@
         <item name="colorSecondaryContainer">#FFFFD8E7</item>
         <item name="colorOnSecondaryContainer">#FF3D0025</item>
     </style>
+    <style name="ThemeOverlay.Epi.Accent.Purple.Dark" parent="">
+        <item name="colorPrimary">#FFE3A9FF</item>
+        <item name="colorOnPrimary">#FF4B0F68</item>
+        <item name="colorPrimaryContainer">#FF67258A</item>
+        <item name="colorOnPrimaryContainer">#FFF6D8FF</item>
+        <item name="colorSecondary">#FFFFB1DC</item>
+        <item name="colorOnSecondary">#FF5B1140</item>
+        <item name="colorSecondaryContainer">#FF4A2A5E</item>
+        <item name="colorOnSecondaryContainer">#FFF6D8FF</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Purple.Light" parent="">
+        <item name="colorPrimary">#FF9A2FBA</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFF6D8FF</item>
+        <item name="colorOnPrimaryContainer">#FF36004D</item>
+        <item name="colorSecondary">#FFA6336F</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFF1DCFA</item>
+        <item name="colorOnSecondaryContainer">#FF36004D</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Violet.Dark" parent="">
+        <item name="colorPrimary">#FFCBBEFF</item>
+        <item name="colorOnPrimary">#FF33009E</item>
+        <item name="colorPrimaryContainer">#FF4B23C4</item>
+        <item name="colorOnPrimaryContainer">#FFE6DEFF</item>
+        <item name="colorSecondary">#FFCBBEFF</item>
+        <item name="colorOnSecondary">#FF33009E</item>
+        <item name="colorSecondaryContainer">#FF4B23C4</item>
+        <item name="colorOnSecondaryContainer">#FFE6DEFF</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Violet.Light" parent="">
+        <item name="colorPrimary">#FF6237E0</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFE6DEFF</item>
+        <item name="colorOnPrimaryContainer">#FF1D0061</item>
+        <item name="colorSecondary">#FF6237E0</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFE6DEFF</item>
+        <item name="colorOnSecondaryContainer">#FF1D0061</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Green.Dark" parent="">
+        <item name="colorPrimary">#FF5CE9A0</item>
+        <item name="colorOnPrimary">#FF00391E</item>
+        <item name="colorPrimaryContainer">#FF005230</item>
+        <item name="colorOnPrimaryContainer">#FF7FF8B5</item>
+        <item name="colorSecondary">#FF5CE9A0</item>
+        <item name="colorOnSecondary">#FF00391E</item>
+        <item name="colorSecondaryContainer">#FF005230</item>
+        <item name="colorOnSecondaryContainer">#FF7FF8B5</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Green.Light" parent="">
+        <item name="colorPrimary">#FF006D3D</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FF7FF8B5</item>
+        <item name="colorOnPrimaryContainer">#FF00210F</item>
+        <item name="colorSecondary">#FF006D3D</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FF7FF8B5</item>
+        <item name="colorOnSecondaryContainer">#FF00210F</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Purple.Dark" parent="">
+        <item name="android:colorBackground">#FF1B1625</item>
+        <item name="colorSurface">#FF1B1625</item>
+        <item name="colorSurfaceVariant">#FF3B324D</item>
+        <item name="colorSurfaceContainerLowest">#FF14111D</item>
+        <item name="colorSurfaceContainerLow">#FF211B2E</item>
+        <item name="colorSurfaceContainer">#FF251E32</item>
+        <item name="colorSurfaceContainerHigh">#FF2C243C</item>
+        <item name="colorSurfaceContainerHighest">#FF362E48</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Purple.Light" parent="">
+        <item name="android:colorBackground">#FFEFE8F6</item>
+        <item name="colorSurface">#FFEFE8F6</item>
+        <item name="colorSurfaceVariant">#FFDFD4EC</item>
+        <item name="colorSurfaceContainerLowest">#FFFEFBFE</item>
+        <item name="colorSurfaceContainerLow">#FFF5EFFA</item>
+        <item name="colorSurfaceContainer">#FFFEFBFE</item>
+        <item name="colorSurfaceContainerHigh">#FFE6DCF1</item>
+        <item name="colorSurfaceContainerHighest">#FFDFD4EC</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Tangerine.Dark" parent="">
+        <item name="android:colorBackground">#FF1E1918</item>
+        <item name="colorSurface">#FF1E1918</item>
+        <item name="colorSurfaceVariant">#FF403737</item>
+        <item name="colorSurfaceContainerLowest">#FF171312</item>
+        <item name="colorSurfaceContainerLow">#FF241E1F</item>
+        <item name="colorSurfaceContainer">#FF292221</item>
+        <item name="colorSurfaceContainerHigh">#FF302928</item>
+        <item name="colorSurfaceContainerHighest">#FF3A3233</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Tangerine.Light" parent="">
+        <item name="android:colorBackground">#FFF2EBE9</item>
+        <item name="colorSurface">#FFF2EBE9</item>
+        <item name="colorSurfaceVariant">#FFE4D9D7</item>
+        <item name="colorSurfaceContainerLowest">#FFFFFCFA</item>
+        <item name="colorSurfaceContainerLow">#FFF7F1EF</item>
+        <item name="colorSurfaceContainer">#FFFFFCFA</item>
+        <item name="colorSurfaceContainerHigh">#FFEAE0DD</item>
+        <item name="colorSurfaceContainerHighest">#FFE4D9D7</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Ruby.Dark" parent="">
+        <item name="android:colorBackground">#FF1D141B</item>
+        <item name="colorSurface">#FF1D141B</item>
+        <item name="colorSurfaceVariant">#FF3E303E</item>
+        <item name="colorSurfaceContainerLowest">#FF160F15</item>
+        <item name="colorSurfaceContainerLow">#FF231924</item>
+        <item name="colorSurfaceContainer">#FF281C26</item>
+        <item name="colorSurfaceContainerHigh">#FF2F222E</item>
+        <item name="colorSurfaceContainerHighest">#FF392B39</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Ruby.Light" parent="">
+        <item name="android:colorBackground">#FFF1E7ED</item>
+        <item name="colorSurface">#FFF1E7ED</item>
+        <item name="colorSurfaceVariant">#FFE2D2DD</item>
+        <item name="colorSurfaceContainerLowest">#FFFEFAFB</item>
+        <item name="colorSurfaceContainerLow">#FFF6EEF2</item>
+        <item name="colorSurfaceContainer">#FFFEFAFB</item>
+        <item name="colorSurfaceContainerHigh">#FFE9DAE3</item>
+        <item name="colorSurfaceContainerHighest">#FFE2D2DD</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Gold.Dark" parent="">
+        <item name="android:colorBackground">#FF1D1C16</item>
+        <item name="colorSurface">#FF1D1C16</item>
+        <item name="colorSurfaceVariant">#FF3E3C35</item>
+        <item name="colorSurfaceContainerLowest">#FF161511</item>
+        <item name="colorSurfaceContainerLow">#FF23221D</item>
+        <item name="colorSurfaceContainer">#FF28261F</item>
+        <item name="colorSurfaceContainerHigh">#FF2F2D26</item>
+        <item name="colorSurfaceContainerHighest">#FF393730</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Gold.Light" parent="">
+        <item name="android:colorBackground">#FFF2EEE8</item>
+        <item name="colorSurface">#FFF2EEE8</item>
+        <item name="colorSurfaceVariant">#FFE2DED4</item>
+        <item name="colorSurfaceContainerLowest">#FFFEFDF9</item>
+        <item name="colorSurfaceContainerLow">#FFF6F4EE</item>
+        <item name="colorSurfaceContainer">#FFFEFDF9</item>
+        <item name="colorSurfaceContainerHigh">#FFE9E5DB</item>
+        <item name="colorSurfaceContainerHighest">#FFE2DED4</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Lime.Dark" parent="">
+        <item name="android:colorBackground">#FF161D16</item>
+        <item name="colorSurface">#FF161D16</item>
+        <item name="colorSurfaceVariant">#FF333E35</item>
+        <item name="colorSurfaceContainerLowest">#FF111611</item>
+        <item name="colorSurfaceContainerLow">#FF1B231D</item>
+        <item name="colorSurfaceContainer">#FF1F271F</item>
+        <item name="colorSurfaceContainerHigh">#FF252F26</item>
+        <item name="colorSurfaceContainerHighest">#FF2E3930</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Lime.Light" parent="">
+        <item name="android:colorBackground">#FFEBEFE8</item>
+        <item name="colorSurface">#FFEBEFE8</item>
+        <item name="colorSurfaceVariant">#FFD7E0D4</item>
+        <item name="colorSurfaceContainerLowest">#FFFCFDF9</item>
+        <item name="colorSurfaceContainerLow">#FFF1F5EE</item>
+        <item name="colorSurfaceContainer">#FFFCFDF9</item>
+        <item name="colorSurfaceContainerHigh">#FFDFE6DB</item>
+        <item name="colorSurfaceContainerHighest">#FFD7E0D4</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Emerald.Dark" parent="">
+        <item name="android:colorBackground">#FF0F1B1C</item>
+        <item name="colorSurface">#FF0F1B1C</item>
+        <item name="colorSurfaceVariant">#FF263C3F</item>
+        <item name="colorSurfaceContainerLowest">#FF0A1516</item>
+        <item name="colorSurfaceContainerLow">#FF122224</item>
+        <item name="colorSurfaceContainer">#FF152627</item>
+        <item name="colorSurfaceContainerHigh">#FF192D2F</item>
+        <item name="colorSurfaceContainerHighest">#FF21373A</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Emerald.Light" parent="">
+        <item name="android:colorBackground">#FFE3EEEE</item>
+        <item name="colorSurface">#FFE3EEEE</item>
+        <item name="colorSurfaceVariant">#FFCADEDE</item>
+        <item name="colorSurfaceContainerLowest">#FFF9FDFB</item>
+        <item name="colorSurfaceContainerLow">#FFEAF4F3</item>
+        <item name="colorSurfaceContainer">#FFF9FDFB</item>
+        <item name="colorSurfaceContainerHigh">#FFD4E4E4</item>
+        <item name="colorSurfaceContainerHighest">#FFCADEDE</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Teal.Dark" parent="">
+        <item name="android:colorBackground">#FF0F1B21</item>
+        <item name="colorSurface">#FF0F1B21</item>
+        <item name="colorSurfaceVariant">#FF263B47</item>
+        <item name="colorSurfaceContainerLowest">#FF0A151A</item>
+        <item name="colorSurfaceContainerLow">#FF12222A</item>
+        <item name="colorSurfaceContainer">#FF15262D</item>
+        <item name="colorSurfaceContainerHigh">#FF192D36</item>
+        <item name="colorSurfaceContainerHighest">#FF213742</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Teal.Light" parent="">
+        <item name="android:colorBackground">#FFE3EEF3</item>
+        <item name="colorSurface">#FFE3EEF3</item>
+        <item name="colorSurfaceVariant">#FFCADDE6</item>
+        <item name="colorSurfaceContainerLowest">#FFF9FDFD</item>
+        <item name="colorSurfaceContainerLow">#FFEAF3F7</item>
+        <item name="colorSurfaceContainer">#FFF9FDFD</item>
+        <item name="colorSurfaceContainerHigh">#FFD4E4EB</item>
+        <item name="colorSurfaceContainerHighest">#FFCADDE6</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Ocean.Dark" parent="">
+        <item name="android:colorBackground">#FF101925</item>
+        <item name="colorSurface">#FF101925</item>
+        <item name="colorSurfaceVariant">#FF29374E</item>
+        <item name="colorSurfaceContainerLowest">#FF0B131D</item>
+        <item name="colorSurfaceContainerLow">#FF141E2F</item>
+        <item name="colorSurfaceContainer">#FF172233</item>
+        <item name="colorSurfaceContainerHigh">#FF1C293D</item>
+        <item name="colorSurfaceContainerHighest">#FF24334A</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Ocean.Light" parent="">
+        <item name="android:colorBackground">#FFE5EBF7</item>
+        <item name="colorSurface">#FFE5EBF7</item>
+        <item name="colorSurfaceVariant">#FFCDD9ED</item>
+        <item name="colorSurfaceContainerLowest">#FFFAFCFF</item>
+        <item name="colorSurfaceContainerLow">#FFECF1FB</item>
+        <item name="colorSurfaceContainer">#FFFAFCFF</item>
+        <item name="colorSurfaceContainerHigh">#FFD6E0F2</item>
+        <item name="colorSurfaceContainerHighest">#FFCDD9ED</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Indigo.Dark" parent="">
+        <item name="android:colorBackground">#FF141625</item>
+        <item name="colorSurface">#FF141625</item>
+        <item name="colorSurfaceVariant">#FF2F334D</item>
+        <item name="colorSurfaceContainerLowest">#FF0E111D</item>
+        <item name="colorSurfaceContainerLow">#FF181C2E</item>
+        <item name="colorSurfaceContainer">#FF1C1F32</item>
+        <item name="colorSurfaceContainerHigh">#FF21253C</item>
+        <item name="colorSurfaceContainerHighest">#FF2A2F49</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Indigo.Light" parent="">
+        <item name="android:colorBackground">#FFE8E9F6</item>
+        <item name="colorSurface">#FFE8E9F6</item>
+        <item name="colorSurfaceVariant">#FFD3D5EC</item>
+        <item name="colorSurfaceContainerLowest">#FFFBFBFE</item>
+        <item name="colorSurfaceContainerLow">#FFEFEFFA</item>
+        <item name="colorSurfaceContainer">#FFFBFBFE</item>
+        <item name="colorSurfaceContainerHigh">#FFDCDDF1</item>
+        <item name="colorSurfaceContainerHighest">#FFD3D5EC</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Rose.Dark" parent="">
+        <item name="android:colorBackground">#FF1D161F</item>
+        <item name="colorSurface">#FF1D161F</item>
+        <item name="colorSurfaceVariant">#FF3E3244</item>
+        <item name="colorSurfaceContainerLowest">#FF161018</item>
+        <item name="colorSurfaceContainerLow">#FF231B28</item>
+        <item name="colorSurfaceContainer">#FF281E2B</item>
+        <item name="colorSurfaceContainerHigh">#FF2F2434</item>
+        <item name="colorSurfaceContainerHighest">#FF392D40</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Rose.Light" parent="">
+        <item name="android:colorBackground">#FFF1E8F1</item>
+        <item name="colorSurface">#FFF1E8F1</item>
+        <item name="colorSurfaceVariant">#FFE2D4E3</item>
+        <item name="colorSurfaceContainerLowest">#FFFEFBFD</item>
+        <item name="colorSurfaceContainerLow">#FFF6EFF6</item>
+        <item name="colorSurfaceContainer">#FFFEFBFD</item>
+        <item name="colorSurfaceContainerHigh">#FFE9DCE9</item>
+        <item name="colorSurfaceContainerHighest">#FFE2D4E3</item>
+    </style>
     <color name="epi_bg_dark">#FF101318</color>
     <color name="epi_bg_light">#FFF2F3F7</color>
 </resources>
