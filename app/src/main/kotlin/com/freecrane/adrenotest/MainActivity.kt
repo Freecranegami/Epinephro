@@ -1228,7 +1228,7 @@ class MainActivity : Activity() {
     }
 
     // A setting with a few fixed values: they are all on the row, the chosen one filled, so no dialog is needed.
-    private fun choices(b: LinearLayout, title: String, sub: String?, labels: List<String>, current: Int, perRow: Int = labels.size, onPick: (Int) -> Unit) {
+    private fun choices(b: LinearLayout, title: String, sub: String?, labels: List<String>, current: Int, perRow: Int = labels.size, icons: IntArray? = null, onPick: (Int) -> Unit) {
         val c = card(b, null)
         c.orientation = LinearLayout.VERTICAL
         c.gravity = android.view.Gravity.START
@@ -1250,6 +1250,11 @@ class MainActivity : Activity() {
                     backgroundTintList = android.content.res.ColorStateList(checked, intArrayOf(fill, cBar))
                     setTextColor(android.content.res.ColorStateList(checked, intArrayOf(onFill, cText)))
                     contentDescription = "$title: ${labels[i]}"
+                    if (icons != null) {        // a small picture in front of the word, in the word's colour
+                        setIconResource(icons[i]); iconSize = dp(18); iconPadding = dp(4)
+                        iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
+                        iconTint = android.content.res.ColorStateList(checked, intArrayOf(onFill, cText))
+                    }
                     setOnClickListener { holdRefresh(); quietly { onPick(i) }; redraw(); refreshPage() }   // the shapes finish moving first
                 }
                 if (i == current) chosen = btn.id
@@ -1587,8 +1592,8 @@ class MainActivity : Activity() {
         }
         val download = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_WideButton)).apply {
             text = "Download drivers"; isAllCaps = false; textSize = 16f
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.MAGENTA)
-            setTextColor(android.graphics.Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.seed)
+            setTextColor(if (android.graphics.Color.luminance(Theme.seed) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
             setOnClickListener { chooseDriverRepo() }
         }
         b.addView(download, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
@@ -1938,6 +1943,7 @@ class MainActivity : Activity() {
         p == "tools" -> "Tools"
         p == "diag" -> "Diagnostics"
         p == "licences" -> "Licences"
+        p == "appearance" -> "Appearance"
         p.startsWith("game:") -> GameMeta.name(this, p.removePrefix("game:"))
         p.startsWith("sec:") -> categories.first { it.id == p.split(':')[1] }.title
         p.startsWith("override:") -> "Override files"
@@ -2056,6 +2062,7 @@ class MainActivity : Activity() {
             page == "tools" -> toolsPage(box)
             page == "diag" -> diagPage(box)
             page == "licences" -> licencesPage(box)
+            page == "appearance" -> appearancePage(box)
             page.startsWith("game:") -> gameSettingsPage(box, page.removePrefix("game:"))
             page.startsWith("override:") -> overridePage(box, page.removePrefix("override:"))
         }
@@ -2274,21 +2281,45 @@ class MainActivity : Activity() {
         setPadding(dp(28), dp(18), dp(16), dp(8))
     }
 
-    // The light mode switch: one global setting (never per game). It rebuilds the screen in the other colours.
-    private fun lightRow(parent: LinearLayout) {
-        val pair = Theme.pairFor("games")
-        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(14), dp(12)); isClickable = true
+    // How the app looks: one global choice each (never per game). A change rebuilds the screen in the new colours.
+    private fun appearancePage(box: LinearLayout) {
+        group(box, null) { g ->
+            choices(g, "Theme", "System follows the phone's light or dark setting", listOf("Light", "Dark", "System"), Theme.mode,
+                icons = intArrayOf(R.drawable.ic_light_mode, R.drawable.ic_dark_mode, R.drawable.ic_system_mode)) { i ->
+                if (i != Theme.mode) { Theme.setMode(this, i); ui.postDelayed({ recreate() }, 350) }     // after the shapes have moved
+            }
+            val c = card(g, null)
+            c.orientation = LinearLayout.VERTICAL
+            c.gravity = android.view.Gravity.START
+            addRowTexts(c, "Accent colour", Theme.accents[Theme.accent].name + ". Settings sections keep their own colours")
+            Theme.accents.indices.chunked(5).forEach { items ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (i in items) row.addView(swatch(i), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                c.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            }
         }
-        sw.isChecked = Theme.light
-        row.background = Theme.toggleBg(pair, sw.isChecked, dp(16).toFloat())
-        sw.setOnCheckedChangeListener { _, on -> Theme.setLight(this, on); ui.postDelayed({ recreate() }, 350) }   // after the switch has moved
-        row.setOnClickListener { sw.toggle() }
-        row.addView(texts("Light Theme", "Brighter colours, for the whole app"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(sw)
-        parent.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(14), dp(12), dp(14), dp(6)) })
+    }
+
+    // a colour to tap: a circle, or a scalloped shape with a tick when it is the one in use
+    private fun swatch(i: Int): android.view.View {
+        val a = Theme.accents[i]
+        val on = i == Theme.accent
+        val dot = android.widget.FrameLayout(this).apply {
+            background = if (on) Expressive.shape("accent", a.seed)
+                else android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(a.seed) }
+            if (on) addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_check)
+                setColorFilter(if (android.graphics.Color.luminance(a.seed) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
+            }, android.widget.FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+            isClickable = true; isFocusable = true; contentDescription = a.name + if (on) ", chosen" else ""
+            addView(dot, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(label(a.name, 11f, if (on) cText else cSub, on).apply { gravity = android.view.Gravity.CENTER; maxLines = 1; setPadding(0, dp(4), 0, 0) })
+            setOnClickListener { if (i != Theme.accent) { Theme.setAccent(this@MainActivity, i); recreate() } }
+            Expressive.squish(this)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -2345,8 +2376,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Theme.load(this)
-        setTheme(Theme.styleRes())          // dialogs, edit fields and the like follow the dark or light mode
+        Theme.applyTo(this)                   // dialogs, edit fields and the like follow the theme and accent
         super.onCreate(savedInstanceState)
         prepareLogFolder()
         Tweaks.migrateStorageDefault(this)
@@ -2403,19 +2433,19 @@ class MainActivity : Activity() {
             addView(statusPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
         }
 
-        // side menu (Material 3 navigation drawer): just the name, the Light Theme switch, then the sections
+        // side menu (Material 3 navigation drawer): just the name, then the sections
         scrim = android.view.View(this).apply { setBackgroundColor(0x99000000.toInt()); alpha = 0f; visibility = android.view.View.GONE; setOnClickListener { closeDrawer() } }
         drawerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             addView(label("Epinephro", 22f, cText, true).apply { setPadding(dp(28), dp(32), dp(16), dp(4)) })
             addView(label("Defaults below apply to every game unless you change them in the game's own settings (press and hold a game).", 13f, cSub).apply { setPadding(dp(28), 0, dp(20), dp(8)) })
-            lightRow(this)
             val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { setMargins(dp(12), 0, dp(12), 0) } }
             addView(drawerItem("Games", "games"), lp())
             addView(drawerHeader("Default settings"))
             for (c in categories) if (c.id != "manage") addView(drawerItem(c.title, c.id), lp())
             addView(drawerHeader("More"))
+            addView(drawerItem("Appearance", "appearance"), lp())
             addView(drawerItem("Tools and logs", "tools"), lp())
             addView(drawerItem("Diagnostics", "diag"), lp())
             addView(drawerItem("Licences", "licences"), lp())

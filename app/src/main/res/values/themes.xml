@@ -72,6 +72,187 @@
     <style name="ThemeOverlay.Epi.Slider" parent="">
         <item name="sliderStyle">@style/Widget.Material3Expressive.Slider.Small</item>
     </style>
+    <!-- Accent colours (Theme.kt). Purple is the one built into the themes above; each of these lays another over it. -->
+    <style name="ThemeOverlay.Epi.Accent.Tangerine.Dark" parent="">
+        <item name="colorPrimary">#FFFFB68A</item>
+        <item name="colorOnPrimary">#FF522300</item>
+        <item name="colorPrimaryContainer">#FF743400</item>
+        <item name="colorOnPrimaryContainer">#FFFFDBC7</item>
+        <item name="colorSecondary">#FFFFB68A</item>
+        <item name="colorOnSecondary">#FF522300</item>
+        <item name="colorSecondaryContainer">#FF743400</item>
+        <item name="colorOnSecondaryContainer">#FFFFDBC7</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Tangerine.Light" parent="">
+        <item name="colorPrimary">#FF9A4600</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFFFDBC7</item>
+        <item name="colorOnPrimaryContainer">#FF321300</item>
+        <item name="colorSecondary">#FF9A4600</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFFFDBC7</item>
+        <item name="colorOnSecondaryContainer">#FF321300</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Ruby.Dark" parent="">
+        <item name="colorPrimary">#FFFFB2BC</item>
+        <item name="colorOnPrimary">#FF67001F</item>
+        <item name="colorPrimaryContainer">#FF900030</item>
+        <item name="colorOnPrimaryContainer">#FFFFD9DD</item>
+        <item name="colorSecondary">#FFFFB2BC</item>
+        <item name="colorOnSecondary">#FF67001F</item>
+        <item name="colorSecondaryContainer">#FF900030</item>
+        <item name="colorOnSecondaryContainer">#FFFFD9DD</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Ruby.Light" parent="">
+        <item name="colorPrimary">#FFB90041</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFFFD9DD</item>
+        <item name="colorOnPrimaryContainer">#FF400010</item>
+        <item name="colorSecondary">#FFB90041</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFFFD9DD</item>
+        <item name="colorOnSecondaryContainer">#FF400010</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Gold.Dark" parent="">
+        <item name="colorPrimary">#FFF8BD2A</item>
+        <item name="colorOnPrimary">#FF402D00</item>
+        <item name="colorPrimaryContainer">#FF5C4200</item>
+        <item name="colorOnPrimaryContainer">#FFFFDEA6</item>
+        <item name="colorSecondary">#FFF8BD2A</item>
+        <item name="colorOnSecondary">#FF402D00</item>
+        <item name="colorSecondaryContainer">#FF5C4200</item>
+        <item name="colorOnSecondaryContainer">#FFFFDEA6</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Gold.Light" parent="">
+        <item name="colorPrimary">#FF7A5900</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFFFDEA6</item>
+        <item name="colorOnPrimaryContainer">#FF261900</item>
+        <item name="colorSecondary">#FF7A5900</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFFFDEA6</item>
+        <item name="colorOnSecondaryContainer">#FF261900</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Lime.Dark" parent="">
+        <item name="colorPrimary">#FFA5D63F</item>
+        <item name="colorOnPrimary">#FF213600</item>
+        <item name="colorPrimaryContainer">#FF324F00</item>
+        <item name="colorOnPrimaryContainer">#FFC0F358</item>
+        <item name="colorSecondary">#FFA5D63F</item>
+        <item name="colorOnSecondary">#FF213600</item>
+        <item name="colorSecondaryContainer">#FF324F00</item>
+        <item name="colorOnSecondaryContainer">#FFC0F358</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Lime.Light" parent="">
+        <item name="colorPrimary">#FF446900</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFC0F358</item>
+        <item name="colorOnPrimaryContainer">#FF112000</item>
+        <item name="colorSecondary">#FF446900</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFC0F358</item>
+        <item name="colorOnSecondaryContainer">#FF112000</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Emerald.Dark" parent="">
+        <item name="colorPrimary">#FF5CDF9A</item>
+        <item name="colorOnPrimary">#FF00391F</item>
+        <item name="colorPrimaryContainer">#FF00522F</item>
+        <item name="colorOnPrimaryContainer">#FF7BFCB5</item>
+        <item name="colorSecondary">#FF5CDF9A</item>
+        <item name="colorOnSecondary">#FF00391F</item>
+        <item name="colorSecondaryContainer">#FF00522F</item>
+        <item name="colorOnSecondaryContainer">#FF7BFCB5</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Emerald.Light" parent="">
+        <item name="colorPrimary">#FF006D40</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FF7BFCB5</item>
+        <item name="colorOnPrimaryContainer">#FF002110</item>
+        <item name="colorSecondary">#FF006D40</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FF7BFCB5</item>
+        <item name="colorOnSecondaryContainer">#FF002110</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Teal.Dark" parent="">
+        <item name="colorPrimary">#FF4DD9E6</item>
+        <item name="colorOnPrimary">#FF00363B</item>
+        <item name="colorPrimaryContainer">#FF004F56</item>
+        <item name="colorOnPrimaryContainer">#FF8DF1FF</item>
+        <item name="colorSecondary">#FF4DD9E6</item>
+        <item name="colorOnSecondary">#FF00363B</item>
+        <item name="colorSecondaryContainer">#FF004F56</item>
+        <item name="colorOnSecondaryContainer">#FF8DF1FF</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Teal.Light" parent="">
+        <item name="colorPrimary">#FF006872</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FF8DF1FF</item>
+        <item name="colorOnPrimaryContainer">#FF001F23</item>
+        <item name="colorSecondary">#FF006872</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FF8DF1FF</item>
+        <item name="colorOnSecondaryContainer">#FF001F23</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Ocean.Dark" parent="">
+        <item name="colorPrimary">#FFAAC7FF</item>
+        <item name="colorOnPrimary">#FF002F65</item>
+        <item name="colorPrimaryContainer">#FF00458F</item>
+        <item name="colorOnPrimaryContainer">#FFD6E3FF</item>
+        <item name="colorSecondary">#FFAAC7FF</item>
+        <item name="colorOnSecondary">#FF002F65</item>
+        <item name="colorSecondaryContainer">#FF00458F</item>
+        <item name="colorOnSecondaryContainer">#FFD6E3FF</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Ocean.Light" parent="">
+        <item name="colorPrimary">#FF005BBF</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFD6E3FF</item>
+        <item name="colorOnPrimaryContainer">#FF001B3F</item>
+        <item name="colorSecondary">#FF005BBF</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFD6E3FF</item>
+        <item name="colorOnSecondaryContainer">#FF001B3F</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Indigo.Dark" parent="">
+        <item name="colorPrimary">#FFC2C1FF</item>
+        <item name="colorOnPrimary">#FF1D0CA0</item>
+        <item name="colorPrimaryContainer">#FF3830B7</item>
+        <item name="colorOnPrimaryContainer">#FFE2DFFF</item>
+        <item name="colorSecondary">#FFC2C1FF</item>
+        <item name="colorOnSecondary">#FF1D0CA0</item>
+        <item name="colorSecondaryContainer">#FF3830B7</item>
+        <item name="colorOnSecondaryContainer">#FFE2DFFF</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Indigo.Light" parent="">
+        <item name="colorPrimary">#FF4F4AD0</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFE2DFFF</item>
+        <item name="colorOnPrimaryContainer">#FF0C006B</item>
+        <item name="colorSecondary">#FF4F4AD0</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFE2DFFF</item>
+        <item name="colorOnSecondaryContainer">#FF0C006B</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Rose.Dark" parent="">
+        <item name="colorPrimary">#FFFFAFD0</item>
+        <item name="colorOnPrimary">#FF620040</item>
+        <item name="colorPrimaryContainer">#FF87005A</item>
+        <item name="colorOnPrimaryContainer">#FFFFD8E7</item>
+        <item name="colorSecondary">#FFFFAFD0</item>
+        <item name="colorOnSecondary">#FF620040</item>
+        <item name="colorSecondaryContainer">#FF87005A</item>
+        <item name="colorOnSecondaryContainer">#FFFFD8E7</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Rose.Light" parent="">
+        <item name="colorPrimary">#FFAE0A6E</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFFFD8E7</item>
+        <item name="colorOnPrimaryContainer">#FF3D0025</item>
+        <item name="colorSecondary">#FFAE0A6E</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFFFD8E7</item>
+        <item name="colorOnSecondaryContainer">#FF3D0025</item>
+    </style>
     <color name="epi_bg_dark">#FF101318</color>
     <color name="epi_bg_light">#FFF2F3F7</color>
 </resources>

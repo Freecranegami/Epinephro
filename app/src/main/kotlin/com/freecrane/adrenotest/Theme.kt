@@ -2,19 +2,57 @@ package com.freecrane.adrenotest
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import com.google.android.material.slider.LabelFormatter
 import com.google.android.material.slider.Slider
 
-// The look of the app: Material 3, a clean dark theme (default) and a clean light one (colour roles in res/values/themes.xml). Light mode is one global switch (the
-// menu); it is stored in the defaults file and never per game. The only colour is on the switch cards: each section
-// has its own gradient pair, taken from the logo's colours.
+// The look of the app: Material 3, a dark theme (default) and a light one (colour roles in res/values/themes.xml). Theme (light, dark or
+// the phone's) and accent colour are global, set on the Appearance page and never per game. Each settings section keeps its own colour
+// pair; the accent is the app's own colour, used for everything that isn't a section.
 object Theme {
     @Volatile var light = false
+    const val LIGHT = 0
+    const val DARK = 1
+    const val SYSTEM = 2
+    @Volatile var mode = DARK
+    @Volatile var accent = 0
+
+    // seed and partner make the pair used for the app's own fills; the last four colour the menu's selected entry
+    class Accent(val name: String, val seed: Int, val partner: Int, val dark: Int, val lightStyle: Int,
+        val darkBox: Int, val darkOn: Int, val lightBox: Int, val lightOn: Int)
+    val accents: List<Accent> = listOf(
+        Accent("Purple", 0xFFD04CF2.toInt(), 0xFFFF9EDB.toInt(), 0, 0, 0xFF4A2A5E.toInt(), 0xFFF6D8FF.toInt(), 0xFFF1DCFA.toInt(), 0xFF36004D.toInt()),
+        Accent("Tangerine", 0xFFFF7A1A.toInt(), 0xFFFFB03A.toInt(), R.style.ThemeOverlay_Epi_Accent_Tangerine_Dark, R.style.ThemeOverlay_Epi_Accent_Tangerine_Light, 0xFF743400.toInt(), 0xFFFFDBC7.toInt(), 0xFFFFDBC7.toInt(), 0xFF321300.toInt()),
+        Accent("Ruby", 0xFFF0325A.toInt(), 0xFFFF7A8A.toInt(), R.style.ThemeOverlay_Epi_Accent_Ruby_Dark, R.style.ThemeOverlay_Epi_Accent_Ruby_Light, 0xFF900030.toInt(), 0xFFFFD9DD.toInt(), 0xFFFFD9DD.toInt(), 0xFF400010.toInt()),
+        Accent("Gold", 0xFFF2A900.toInt(), 0xFFFFD23F.toInt(), R.style.ThemeOverlay_Epi_Accent_Gold_Dark, R.style.ThemeOverlay_Epi_Accent_Gold_Light, 0xFF5C4200.toInt(), 0xFFFFDEA6.toInt(), 0xFFFFDEA6.toInt(), 0xFF261900.toInt()),
+        Accent("Lime", 0xFF84BD00.toInt(), 0xFFC4E538.toInt(), R.style.ThemeOverlay_Epi_Accent_Lime_Dark, R.style.ThemeOverlay_Epi_Accent_Lime_Light, 0xFF324F00.toInt(), 0xFFC0F358.toInt(), 0xFFC0F358.toInt(), 0xFF112000.toInt()),
+        Accent("Emerald", 0xFF00A866.toInt(), 0xFF3DDC84.toInt(), R.style.ThemeOverlay_Epi_Accent_Emerald_Dark, R.style.ThemeOverlay_Epi_Accent_Emerald_Light, 0xFF00522F.toInt(), 0xFF7BFCB5.toInt(), 0xFF7BFCB5.toInt(), 0xFF002110.toInt()),
+        Accent("Teal", 0xFF00A7B5.toInt(), 0xFF4DD9E6.toInt(), R.style.ThemeOverlay_Epi_Accent_Teal_Dark, R.style.ThemeOverlay_Epi_Accent_Teal_Light, 0xFF004F56.toInt(), 0xFF8DF1FF.toInt(), 0xFF8DF1FF.toInt(), 0xFF001F23.toInt()),
+        Accent("Ocean", 0xFF1E7BFF.toInt(), 0xFF5CB0FF.toInt(), R.style.ThemeOverlay_Epi_Accent_Ocean_Dark, R.style.ThemeOverlay_Epi_Accent_Ocean_Light, 0xFF00458F.toInt(), 0xFFD6E3FF.toInt(), 0xFFD6E3FF.toInt(), 0xFF001B3F.toInt()),
+        Accent("Indigo", 0xFF5A55F5.toInt(), 0xFF8F8BFF.toInt(), R.style.ThemeOverlay_Epi_Accent_Indigo_Dark, R.style.ThemeOverlay_Epi_Accent_Indigo_Light, 0xFF3830B7.toInt(), 0xFFE2DFFF.toInt(), 0xFFE2DFFF.toInt(), 0xFF0C006B.toInt()),
+        Accent("Rose", 0xFFF0489B.toInt(), 0xFFFF8CC6.toInt(), R.style.ThemeOverlay_Epi_Accent_Rose_Dark, R.style.ThemeOverlay_Epi_Accent_Rose_Light, 0xFF87005A.toInt(), 0xFFFFD8E7.toInt(), 0xFFFFD8E7.toInt(), 0xFF3D0025.toInt()))
+    private val chosen: Accent get() = accents[accent.coerceIn(0, accents.size - 1)]
+    val seed: Int get() = chosen.seed
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("las", Context.MODE_PRIVATE)
-    fun load(ctx: Context) { light = try { prefs(ctx).getBoolean("ui_light", false) } catch (t: Throwable) { false } }
-    fun setLight(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("ui_light", on).commit(); light = on }
+    fun load(ctx: Context) {
+        try {
+            val p = prefs(ctx)
+            // versions before 1.0 stored only a light switch; it carries over
+            mode = p.getInt("ui_mode", if (p.getBoolean("ui_light", false)) LIGHT else DARK)
+            accent = p.getInt("ui_accent", 0).coerceIn(0, accents.size - 1)
+        } catch (t: Throwable) { mode = DARK; accent = 0 }
+        val night = ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        light = mode == LIGHT || (mode == SYSTEM && night != android.content.res.Configuration.UI_MODE_NIGHT_YES)
+    }
+    fun setMode(ctx: Context, v: Int) { prefs(ctx).edit().putInt("ui_mode", v).commit(); load(ctx) }
+    fun setAccent(ctx: Context, v: Int) { prefs(ctx).edit().putInt("ui_accent", v).commit(); load(ctx) }
+    // call before an activity's super.onCreate
+    fun applyTo(a: android.app.Activity) {
+        load(a)
+        a.setTheme(styleRes())
+        val over = if (light) chosen.lightStyle else chosen.dark
+        if (over != 0) a.theme.applyStyle(over, true)
+    }
     fun styleRes(): Int = if (light) R.style.Theme_Epi_Light else R.style.Theme_Epi_Dark
 
     // ----- brand colours -----
@@ -36,8 +74,8 @@ object Theme {
     val sub: Int get() = if (light) 0xFF6B7280.toInt() else 0xFF9AA3B2.toInt()
 
     // the selected entry of the menu (Material 3 "active indicator")
-    val container: Int get() = if (light) 0xFFF1DCFA.toInt() else 0xFF4A2A5E.toInt()
-    val onContainer: Int get() = if (light) 0xFF36004D.toInt() else 0xFFF6D8FF.toInt()
+    val container: Int get() = if (light) chosen.lightBox else chosen.darkBox
+    val onContainer: Int get() = if (light) chosen.lightOn else chosen.darkOn
 
     private val pairs: List<Pair<Int, Int>> = listOf(MAGENTA to PINK, VIOLET to MAGENTA, PINK to ORANGE, GREEN to CYAN,
         CYAN to VIOLET, BLUE to VIOLET, GREEN to TEAL, ORANGE to PINK)
@@ -50,8 +88,7 @@ object Theme {
         "device" -> BLUE to VIOLET
         "driver", "driver and compatibility" -> BLUE to VIOLET
         "overlay and recording" -> ORANGE to PINK
-        "manage game" -> MAGENTA to PINK
-        "games", "game" -> MAGENTA to PINK
+        "games", "game", "manage game", "appearance", "override", "licences" -> chosen.seed to chosen.partner
         "logs" -> ORANGE to PINK
         else -> pairs[(title.hashCode() and 0x7fffffff) % pairs.size]
     }
@@ -63,12 +100,6 @@ object Theme {
 
     // readable heading text in a section's colour
     fun accentText(p: Pair<Int, Int>): Int = if (light) mix(p.first, Color.BLACK, 0.32f) else mix(p.first, Color.WHITE, 0.2f)
-
-    // The card behind a switch: the card colour with the section's gradient washed over it, stronger while the switch is on.
-    fun toggleBg(p: Pair<Int, Int>, on: Boolean, radius: Float): GradientDrawable {
-        val s = if (on) (if (light) 0.40f else 0.50f) else (if (light) 0.16f else 0.20f)
-        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(mix(card, p.first, s), mix(card, p.second, s * 0.8f))).apply { cornerRadius = radius }
-    }
 }
 
 // A Material 3 slider that behaves like the old SeekBar: whole numbers from 0 to max, `progress`, a change callback and a
