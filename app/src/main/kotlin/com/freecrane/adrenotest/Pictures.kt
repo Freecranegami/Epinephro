@@ -13,28 +13,37 @@ import android.view.animation.OvershootInterpolator
 // The last values drawn are kept here, so a page that is rebuilt after a change starts from where it was.
 private val lastDrawn = HashMap<String, FloatArray>()
 
-abstract class MorphView(ctx: Context, private val key: String, private val target: FloatArray) : View(ctx) {
+abstract class MorphView(ctx: Context, private val key: String, private var target: FloatArray) : View(ctx) {
     protected val value = (lastDrawn[key]?.takeIf { it.size == target.size } ?: target).copyOf()
     private var run: ValueAnimator? = null
     protected fun px(dp: Float) = dp * resources.displayMetrics.density
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
+    // starts moving straight away, without waiting for the page to be drawn again
+    protected fun moveTo(next: FloatArray) {
+        if (next.contentEquals(target)) return
+        target = next
+        go()
+    }
+
+    private fun go() {
+        run?.cancel()
         val from = value.copyOf()
-        lastDrawn[key] = target.copyOf()
-        if (from.contentEquals(target)) return
+        val to = target.copyOf()
+        if (from.contentEquals(to)) { lastDrawn[key] = to; return }
         run = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 500
+            duration = 450
             interpolator = OvershootInterpolator(1.1f)
             addUpdateListener {
                 val f = it.animatedValue as Float
-                for (i in value.indices) value[i] = from[i] + (target[i] - from[i]) * f
+                for (i in value.indices) value[i] = from[i] + (to[i] - from[i]) * f
+                lastDrawn[key] = value.copyOf()     // a rebuilt page carries on from here
                 invalidate()
             }
             start()
         }
     }
 
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); go() }
     override fun onDetachedFromWindow() { run?.cancel(); super.onDetachedFromWindow() }
 }
 
@@ -43,6 +52,8 @@ class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, pri
                         private val fill: Int, private val onFill: Int, private val line: Int) :
     MorphView(ctx, key, floatArrayOf(w.toFloat(), h.toFloat())) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun show(w: Int, h: Int) = moveTo(floatArrayOf(w.toFloat(), h.toFloat()))
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
@@ -77,6 +88,8 @@ class GeneratedFrames(ctx: Context, on: Boolean, private val fill: Int) :
     MorphView(ctx, "framegen", floatArrayOf(if (on) 1f else 0f)) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    fun show(on: Boolean) = moveTo(floatArrayOf(if (on) 1f else 0f))
+
     override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), px(48f).toInt())
 
     override fun onDraw(c: Canvas) {
@@ -92,25 +105,6 @@ class GeneratedFrames(ctx: Context, on: Boolean, private val fill: Int) :
             val gx = i * step + step * 0.55f
             paint.style = Paint.Style.STROKE; paint.strokeWidth = px(2f)
             c.drawRoundRect(gx, (height - h) / 2 + px(1f), gx + w, (height + h) / 2 - px(1f), px(10f), px(10f), paint)
-        }
-    }
-}
-
-// Frame pacing as marks on a time line: uneven while it is off, evenly spread when a rate is set.
-class FrameTiming(ctx: Context, paced: Boolean, private val fill: Int) :
-    MorphView(ctx, "pacing", floatArrayOf(if (paced) 1f else 0f)) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val uneven = floatArrayOf(0f, 0.6f, -0.45f, 0.35f, -0.6f, 0.5f, -0.3f, 0.45f, -0.5f, 0f)
-
-    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), px(32f).toInt())
-
-    override fun onDraw(c: Canvas) {
-        val step = width / uneven.size.toFloat()
-        val w = px(6f)
-        paint.color = fill
-        for (i in uneven.indices) {
-            val x = step * (i + 0.5f) + uneven[i] * step * (1f - value[0]) - w / 2
-            c.drawRoundRect(x, 0f, x + w, height.toFloat(), w / 2, w / 2, paint)
         }
     }
 }

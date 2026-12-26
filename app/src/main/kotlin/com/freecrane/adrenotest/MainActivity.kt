@@ -1167,6 +1167,7 @@ class MainActivity : Activity() {
             holdRefresh()                       // let the switch finish its animation before the page is rebuilt
             quietly(flip)
             guard = true; sw.isChecked = get(); guard = false
+            redraw()
         }
         c.setOnClickListener { sw.toggle() }
         c.isClickable = true
@@ -1216,6 +1217,7 @@ class MainActivity : Activity() {
             holdRefresh()
             quietly(flip)
             guard = true; sw.isChecked = get(); guard = false
+            redraw()
             paint(sw.isChecked, true)
             refreshPage()
         }
@@ -1248,7 +1250,7 @@ class MainActivity : Activity() {
                     backgroundTintList = android.content.res.ColorStateList(checked, intArrayOf(fill, cBar))
                     setTextColor(android.content.res.ColorStateList(checked, intArrayOf(onFill, cText)))
                     contentDescription = "$title: ${labels[i]}"
-                    setOnClickListener { holdRefresh(); quietly { onPick(i) }; refreshPage() }   // the shapes finish moving first
+                    setOnClickListener { holdRefresh(); quietly { onPick(i) }; redraw(); refreshPage() }   // the shapes finish moving first
                 }
                 if (i == current) chosen = btn.id
                 row.addView(btn, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -1261,6 +1263,16 @@ class MainActivity : Activity() {
             }
             c.addView(whole, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (r == 0) 10 else 2) })
         }
+    }
+
+    // the drawings of the page on screen, so that they can start moving the moment a setting changes
+    private var resPicture: ResolutionPicture? = null
+    private var framePicture: GeneratedFrames? = null
+    private fun redraw() {
+        val (sw, sh) = Tweaks.screenSize(this)
+        val w = Tweaks.resW(this); val h = Tweaks.resH(this)
+        if (w <= 0 || h <= 0) resPicture?.show(sw, sh) else resPicture?.show(w, h)
+        framePicture?.show(Tweaks.lsfg(this) && Tweaks.fgReady(this))
     }
 
     // What the game will draw and what happens to it on the way to the screen, at the top of the graphics page.
@@ -1282,7 +1294,9 @@ class MainActivity : Activity() {
         val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = roundBg(cCard, 28); setPadding(dp(14), dp(14), dp(14), dp(14))
-            addView(ResolutionPicture(this@MainActivity, "res:${Prefs.scope}", sw, sh, w, h, fill, onFill, Theme.mix(cCard, cSub, 0.6f)),
+            val drawing = ResolutionPicture(this@MainActivity, "res:${Prefs.scope}", sw, sh, w, h, fill, onFill, Theme.mix(cCard, cSub, 0.6f))
+            resPicture = drawing
+            addView(drawing,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(label(path.replaceFirstChar { it.uppercase() }, 13f, cSub).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(10), 0, 0) })
             contentDescription = "Game resolution $w by $h. $path"
@@ -1337,7 +1351,6 @@ class MainActivity : Activity() {
             if (Prefs.scope == null) command(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         }
         group(b, "Display") { g ->
-            picture(g, FrameTiming(this, Tweaks.pace(this) != 0, cur.first), if (Tweaks.pace(this) != 0) "Frames released at even intervals" else "Frames arriving unevenly. An illustration, not a measurement of your game")
             choices(g, "Frame pacing", "Holds frames back to even intervals, which reduces stutter. Pick a rate the game can hold (fps)",
                 Tweaks.paceFps.map { if (it == 0) "Off" else "$it" }, Tweaks.paceFps.indexOf(Tweaks.pace(this)).coerceAtLeast(0), 5) { Tweaks.setPace(this, Tweaks.paceFps[it]) }
             toggle(g, "HDR10 output (experimental)", "Games with their own HDR output are passed through as they are. Other games get a light expansion to HDR10: brighter highlights, wider colours", { Tweaks.hdr(this) }) { toggleHdr(outView); refreshPage() }
@@ -1370,7 +1383,9 @@ class MainActivity : Activity() {
             { Tweaks.lsfg(this) }) { toggleLsfg(outView) }
         group(b, "Engine") { g ->
             val making = Tweaks.lsfg(this) && Tweaks.fgReady(this)
-            picture(g, GeneratedFrames(this, making, cur.first), if (making) "Filled: frames the game draws. Outlined: frames made in between" else "The frames the game draws. Turn it on to see where the made ones go")
+            val frames = GeneratedFrames(this, making, cur.first)
+            framePicture = frames
+            picture(g, frames, if (making) "Filled: frames the game draws. Outlined: frames made in between" else "The frames the game draws. Turn it on to see where the made ones go")
             choices(g, "Frame generation engine", "Win-FG is built in; Lossless Scaling needs your Lossless.dll", listOf("Lossless Scaling", "Win-FG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
             if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) {
                 if (Tweaks.fgEngine(this) == 1)
@@ -1961,6 +1976,7 @@ class MainActivity : Activity() {
         toolbar.setNavigationOnClickListener { if (inside) onBackPressed() else openDrawer() }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(24)) }
         cur = pairForPage(page)
+        resPicture = null; framePicture = null
         if (::scrim.isInitialized) markDrawer()
         when {
             page == "games" -> gamesPage(box)
@@ -1999,10 +2015,11 @@ class MainActivity : Activity() {
         }
         val layer = android.widget.FrameLayout(this)
         val scrim = android.view.View(this).apply { setBackgroundColor(Theme.mix(cBg, cBg and 0x00FFFFFF, 0.2f)); visibility = android.view.View.GONE }
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END; clipChildren = false; clipToPadding = false }
         val items = ArrayList<android.view.View>()
         val fab = com.google.android.material.floatingactionbutton.FloatingActionButton(this).apply {
             setImageResource(R.drawable.ic_add); contentDescription = "Add"
+            compatElevation = 0f        // flat like the rest; its shadow was being cut off into hard pixels
         }
         var open = false
         fun show(on: Boolean) {
@@ -2022,6 +2039,8 @@ class MainActivity : Activity() {
         }
         item("Add game", R.drawable.ic_cat_pad) { pickApk() }
         item("Import driver", R.drawable.ic_cat_driver) { chooseDriverImport() }
+        item("Download driver", R.drawable.ic_download) { chooseDriverRepo() }
+        fab.setOnClickListener { show(!open) }
         column.addView(fab, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         scrim.setOnClickListener { show(false) }
         closeAddMenu = { if (open) { show(false); true } else false }
