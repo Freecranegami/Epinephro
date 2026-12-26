@@ -28,6 +28,7 @@
         <item name="colorSurfaceContainerHigh">#FF1C212A</item>
         <item name="colorSurfaceContainerHighest">#FF252B36</item>
         <item name="android:windowBackground">@color/epi_bg_dark</item>
+        <item name="materialSwitchStyle">@style/Widget.Material3.CompoundButton.MaterialSwitch</item>
     </style>
     <style name="Theme.Epi.Light" parent="Theme.Material3Expressive.Light.NoActionBar">
         <item name="colorPrimary">#FF9A2FBA</item>
@@ -56,6 +57,7 @@
         <item name="colorSurfaceContainerHigh">#FFE9EBF1</item>
         <item name="colorSurfaceContainerHighest">#FFE1E4EC</item>
         <item name="android:windowBackground">@color/epi_bg_light</item>
+        <item name="materialSwitchStyle">@style/Widget.Material3.CompoundButton.MaterialSwitch</item>
     </style>
     <!-- Material 3 Expressive sizes picked per control (see Expressive.kt) -->
     <style name="ThemeOverlay.Epi.PlayButton" parent="">

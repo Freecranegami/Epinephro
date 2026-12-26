@@ -1,7 +1,6 @@
 package com.freecrane.adrenotest
 
 import android.animation.ValueAnimator
-import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.view.MotionEvent
@@ -11,10 +10,9 @@ import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
 import androidx.graphics.shapes.RoundedPolygon
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.shape.MaterialShapes
 
-// The Material 3 Expressive parts that the themes don't give by themselves: shapes, springs and switches with a tick.
+// The Material 3 Expressive parts that the themes don't give by themselves: shapes and springs.
 object Expressive {
     // one shape per settings category, so a row is known by its outline as well as its icon
     private val shapes: Map<String, RoundedPolygon> get() = mapOf(
@@ -24,8 +22,6 @@ object Expressive {
 
     fun shape(id: String, color: Int): ShapeDrawable =
         MaterialShapes.createShapeDrawable(shapes[id] ?: MaterialShapes.COOKIE_12).apply { paint.color = color }
-
-    fun switch(c: Context): MaterialSwitch = MaterialSwitch(c).apply { setThumbIconResource(R.drawable.ic_check_state) }
 
     fun spring(v: View, property: DynamicAnimation.ViewProperty, to: Float, stiffness: Float = 600f, damping: Float = 0.72f) {
         SpringAnimation(v, property, to).apply { spring.stiffness = stiffness; spring.dampingRatio = damping }.start()

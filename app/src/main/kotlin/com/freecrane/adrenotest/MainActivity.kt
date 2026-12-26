@@ -1073,8 +1073,11 @@ class MainActivity : Activity() {
         val t = texts(title, sub)
         val long = sub != null && sub.length > 80
         if (long) (t.getChildAt(1) as TextView).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        c.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (long) c.addView(android.widget.ImageView(this).apply {
+        // in a card that stacks downwards, a zero width with a weight would squeeze the text away into a tall empty strip
+        val line = if (c.orientation == LinearLayout.VERTICAL) LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+            .also { c.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) } else c
+        line.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (long) line.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_info); setColorFilter(cSub); setPadding(dp(12), dp(12), dp(12), dp(12))
             contentDescription = "About $title"
             val tv = android.util.TypedValue()
@@ -1139,10 +1142,9 @@ class MainActivity : Activity() {
 
     private fun toggle(b: LinearLayout, title: String, sub: String?, get: () -> Boolean, flip: () -> Unit) {
         val c = card(b, null)
-        val sw = Expressive.switch(this)
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf(cur.first, Theme.mix(cCard, cSub, 0.25f)))
-        sw.thumbIconTintList = android.content.res.ColorStateList.valueOf(cur.first)
         sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(android.graphics.Color.WHITE, cSub))
         var guard = false
         sw.isChecked = get()
@@ -1173,11 +1175,10 @@ class MainActivity : Activity() {
         val info = label(sub ?: "", 13f, cSub).apply { setPadding(0, dp(3), 0, 0) }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(name); if (!sub.isNullOrEmpty()) addView(info) }
         c.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(12) })
-        val sw = Expressive.switch(this)
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf(onFill, Theme.mix(cCard, cSub, 0.25f)))
         sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(fill, cSub))
-        sw.thumbIconTintList = android.content.res.ColorStateList.valueOf(onFill)
         fun paint(on: Boolean, move: Boolean) {
             name.setTextColor(if (on) onFill else cText)
             info.setTextColor(if (on) onFill else cSub)
@@ -1412,7 +1413,7 @@ class MainActivity : Activity() {
                 }
                 box.addView(row)
             } else if (p.type == "bool" || p.ui == "checkbox") {
-                val sw = Expressive.switch(this).apply { text = p.label; setTextColor(cText); isChecked = cur[0] != 0.0; setPadding(0, dp(8), 0, dp(8)) }
+                val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply { text = p.label; setTextColor(cText); isChecked = cur[0] != 0.0; setPadding(0, dp(8), 0, dp(8)) }
                 sw.setOnCheckedChangeListener { _, on -> quietly { Epi.setValue(this, e.id, p.name, doubleArrayOf(if (on) 1.0 else 0.0)) } }
                 box.addView(sw)
             } else {
@@ -1638,7 +1639,7 @@ class MainActivity : Activity() {
             grid.addView(tile, lp())
         }
         if (games.isEmpty()) {
-            box.addView(label("No games yet. Tap Add game to import one (its APK files and OBB).", 14f, cSub).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
+            box.addView(label("No games yet. Tap + and Add game to import one (its APK files and OBB).", 14f, cSub).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
         } else {
             box.addView(label("Tap a game to play. Press and hold for its settings.", 12f, cSub).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
         }
@@ -1759,7 +1760,7 @@ class MainActivity : Activity() {
     private fun overridePage(box: LinearLayout, pkg: String) {
         header(box, "Override files")
         val c = card(box, null)
-        val sw = Expressive.switch(this)
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
         sw.isChecked = Overrides.enabled(this, pkg)
         sw.setOnCheckedChangeListener { _, on ->
             holdRefresh(); Overrides.setEnabled(this, pkg, on)
@@ -1873,7 +1874,7 @@ class MainActivity : Activity() {
     }
 
     private fun pageTitle(p: String): String = when {
-        p == "games" -> "Epinephro"
+        p == "games" -> "Games"
         p == "tools" -> "Tools"
         p == "diag" -> "Diagnostics"
         p.startsWith("game:") -> GameMeta.name(this, p.removePrefix("game:"))
@@ -1932,13 +1933,6 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(24)) }
         cur = pairForPage(page)
         if (::scrim.isInitialized) markDrawer()
-        val headline = label(pageTitle(page), 36f, cText, true).apply { setPadding(dp(8), dp(20), dp(8), dp(if (pageSubtitle(page) == null) 16 else 2)) }
-        val showHeadline = !page.startsWith("game:")        // a game's page starts with its own card
-        if (showHeadline) {
-            box.addView(headline)
-            pageSubtitle(page)?.let { box.addView(label(it, 14f, cAccent, true).apply { setPadding(dp(8), 0, dp(8), dp(16)) }) }
-            toolbar.subtitle = null
-        }
         when {
             page == "games" -> gamesPage(box)
             categories.any { it.id == page } -> addSection(box, page, null)
@@ -1959,30 +1953,54 @@ class MainActivity : Activity() {
             content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             enterPage(sc)
         }
-        val sc = pageScroll
-        if (sc != null) {
-            fun handOver(y: Int) { toolbar.setTitleTextColor(Theme.mix(cBg and 0x00FFFFFF, cText, if (showHeadline) (y / dp(64).toFloat()).coerceIn(0f, 1f) else 1f)) }
-            sc.setOnScrollChangeListener { _, _, y, _, _ -> handOver(y) }
-            handOver(if (keepScroll) sc.scrollY else 0)
-        }
         for (i in content.childCount - 1 downTo 1) content.removeViewAt(i)
+        closeAddMenu = null
         if (page == "games") addGameButton(box, !keepScroll)
         if (page == "games") loadGameMeta()
     }
 
+    // The plus button. Tapping it turns it into a cross and lifts two choices out of it; a tap anywhere else puts them back.
+    private var closeAddMenu: (() -> Boolean)? = null
     private fun addGameButton(box: LinearLayout, arriving: Boolean) {
         box.setPadding(box.paddingLeft, box.paddingTop, box.paddingRight, dp(120))     // room to scroll clear of the button
-        val fab = com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton(this, null, com.google.android.material.R.attr.extendedFloatingActionButtonMediumStyle).apply {
-            text = "Add game"; isAllCaps = false
-            setIconResource(R.drawable.ic_add)
-            setOnClickListener { pickApk() }
+        val spring = androidx.dynamicanimation.animation.DynamicAnimation.SCALE_X to androidx.dynamicanimation.animation.DynamicAnimation.SCALE_Y
+        fun pop(v: android.view.View) {
+            v.scaleX = 0.6f; v.scaleY = 0.6f
+            Expressive.spring(v, spring.first, 1f, 500f, 0.6f); Expressive.spring(v, spring.second, 1f, 500f, 0.6f)
         }
-        content.addView(fab, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        val layer = android.widget.FrameLayout(this)
+        val scrim = android.view.View(this).apply { setBackgroundColor(Theme.mix(cBg, cBg and 0x00FFFFFF, 0.2f)); visibility = android.view.View.GONE }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END }
+        val items = ArrayList<android.view.View>()
+        val fab = com.google.android.material.floatingactionbutton.FloatingActionButton(this).apply {
+            setImageResource(R.drawable.ic_add); contentDescription = "Add"
+        }
+        var open = false
+        fun show(on: Boolean) {
+            open = on
+            scrim.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+            for (v in items) { v.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE; if (on) pop(v) }
+            fab.contentDescription = if (on) "Close" else "Add"
+            fab.animate().rotation(if (on) 45f else 0f).setDuration(180).start()
+        }
+        fun item(text: String, icon: Int, run: () -> Unit) {
+            val b = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_WideButton)).apply {
+                this.text = text; isAllCaps = false; setIconResource(icon); visibility = android.view.View.GONE
+                setOnClickListener { show(false); run() }
+            }
+            items.add(b)
+            column.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
+        item("Add game", R.drawable.ic_cat_pad) { pickApk() }
+        item("Import driver", R.drawable.ic_cat_driver) { chooseDriverImport() }
+        column.addView(fab, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        scrim.setOnClickListener { show(false) }
+        closeAddMenu = { if (open) { show(false); true } else false }
+        layer.addView(scrim, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        layer.addView(column, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.Gravity.BOTTOM or android.view.Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
-        if (!arriving) return
-        fab.scaleX = 0.6f; fab.scaleY = 0.6f
-        Expressive.spring(fab, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_X, 1f, 500f, 0.6f)
-        Expressive.spring(fab, androidx.dynamicanimation.animation.DynamicAnimation.SCALE_Y, 1f, 500f, 0.6f)
+        content.addView(layer, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (arriving) pop(fab)
     }
 
     // Settings are read and written through Prefs; while a game's page is open its package is the scope.
@@ -2125,7 +2143,7 @@ class MainActivity : Activity() {
     // The light mode switch: one global setting (never per game). It rebuilds the screen in the other colours.
     private fun lightRow(parent: LinearLayout) {
         val pair = Theme.pairFor("games")
-        val sw = Expressive.switch(this)
+        val sw = com.google.android.material.materialswitch.MaterialSwitch(this)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(14), dp(12)); isClickable = true
@@ -2146,6 +2164,7 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (drawerOpen) { closeDrawer(); return }
+        if (closeAddMenu?.invoke() == true) return
         if (page.startsWith("override:")) { showPage("sec:manage:" + page.removePrefix("override:")); return }
         if (page.startsWith("sec:")) { showPage("game:" + pageGame(page)); return }
         if (page != "games") { showPage("games"); return }
@@ -2213,6 +2232,7 @@ class MainActivity : Activity() {
             setBackgroundColor(cBg)
             setNavigationIcon(R.drawable.ic_menu)
             setNavigationIconTint(cText)
+            setTitleTextAppearance(this@MainActivity, com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall)
             setTitleTextColor(cText)
             setSubtitleTextColor(cSub)
         }
