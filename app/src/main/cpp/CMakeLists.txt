@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(probe C CXX)
 
+# The app ships as the Gradle "debug" variant, for which CMake would otherwise build all native code unoptimised.
+# Set before the subdirectories so that they get it too.
+add_compile_options(-O2)
+
 add_subdirectory(libadrenotools)
 
 add_library(probe SHARED probe.c kgsltrace.c bench.c)
