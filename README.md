@@ -30,12 +30,15 @@ Because the app sits between the game and the GPU, it can also do things the gam
 
 | | Feature |
 |---|---|
-| 🧩 | **Custom drivers**: load a newer or different Vulkan driver per game |
-| 🔍 | **Upscalers**: render the game at a lower resolution and scale it up with **SGSR 1**, **SGSR Quality** (SGSR 1 with edge direction, cleaner diagonal edges, a little dearer) **MWSR** (MoonlightWeb Super Resolution, flat areas cost one read) or **FSR 1** |
+| 🧩 | **Custom drivers**: load a newer or different Vulkan driver per game, downloaded from GitHub inside the app or imported from a file |
+| 🔍 | **Upscalers**: render the game at a lower resolution and scale it up with **SGSR 1**, **SGSR Quality**, **FSR 1**, **MWSR**, **EGSR**, **EGSR-CAS**, or the cheap **Smooth Bilinear**, **Bicubic** and **Bicubic Sharp** |
 | 🎨 | **EpiShaders**: ReShade-style effects (sharpening, anti-aliasing, colour, bloom, CRT and more) on top of any game |
+| 🌫️ | **Depth effects** (experimental): ambient occlusion, colour bounce, haze and fog that use the game's own depth buffer |
 | ⏩ | **Frame generation**: an in-between frame for every real frame, with the built-in Win-FG engine or, if you import your own `Lossless.dll`, Lossless Scaling's |
 | 🔺 | **OpenGL ES via ANGLE** (experimental): run OpenGL ES games by translating them to Vulkan, through our layer and your custom driver |
 | 🎮 | **Virtual Xbox 360 controller**: on-screen sticks and buttons with a layout editor |
+| 🎥 | **Performance overlay and screen recorder**: FPS, load and temperatures on screen, and video recording with optional game sound |
+| 🖌️ | **Appearance**: light, dark or system theme, with a choice of accent colours |
 | 🛠️ | **Compatibility tools**: GPU and device spoofing, file redirects, asset-pack handling, per-game settings, logs |
 
 **Status:** experimental. Needs Android 10 or newer. It has been tried on one phone (Adreno 619, Android 13) and mostly with one game. Other phones and games may not work. You need your own legitimate copies of any game; none are included. The game should be installed on your phone,just importing it in the app without having it on your phone MIGHT make it crash.
@@ -52,7 +55,7 @@ Imported games are not installed as separate apps. The importer unpacks the game
 - **Vulkan redirect:** every `libvulkan.so` reference in the game's libraries is renamed to `libvkshim.so`, our own layer. From then on every Vulkan call the game makes passes through it.
 - **Import report:** after importing, you get a short report of the game's libraries and whether they use Vulkan or only OpenGL ES.
 
-- **Closer to a real install:** the game's own services run through a pool of stub services in the game process (each creates the game's service, gives it the game's context and forwards every call); the game's activities start through a proxy that matches the orientation in the game's manifest (landscape, portrait or sensor); the game gets its own files, cache, databases, preferences and external folders (toggle \"Game's own storage folders\", off by default so existing saves stay where they are); common runtime permissions (camera, microphone, notifications, location, Bluetooth, media) are declared so a game's request gets the normal Android prompt; the installer is reported as Google Play; memory and configuration callbacks reach the game's Application; Google Play Services and the Play Store are reported as not installed and the game's manifest content providers (Firebase, androidx.startup, ad and analytics libraries) are started like Android does (toggle \"Google service stubs + startup providers\").
+- **Closer to a real install:** the game's own services run through a pool of stub services in the game process (each creates the game's service, gives it the game's context and forwards every call); the game's activities start through a proxy that matches the orientation in the game's manifest (landscape, portrait or sensor); the game gets its own files, cache, databases, preferences and external folders (toggle \"Game's own storage folders\", on by default; turn it off if a game no longer sees saves it kept before); common runtime permissions (camera, microphone, notifications, location, Bluetooth, media) are declared so a game's request gets the normal Android prompt; the installer is reported as Google Play; memory and configuration callbacks reach the game's Application; Google Play Services and the Play Store are reported as not installed and the game's manifest content providers (Firebase, androidx.startup, ad and analytics libraries) are started like Android does (toggle \"Google service stubs + startup providers\").
 
 ### Custom Vulkan drivers
 
@@ -118,10 +121,25 @@ Games sometimes check what hardware they run on. The app can report a different 
 - **Per-game settings:** every setting can be set for one game only.
 - **File manager:** browse the app's game folders and the game data.
 - **Override files (per game):** in a game's settings, *Override files* has a switch (off by default) with an Import button beside it (system file picker, several files at once) and the list of imported files below. With the switch on, every start first looks through the game's folders (its files, OBB and data) for files with the same name as an imported one and replaces them, before the game loads anything. Files that are already identical are skipped, names that aren't found are noted in the Guest log (`overrides:` lines). Originals are kept: a file is moved aside (a rename, instant even for a big OBB) before it is replaced, and moved back when the switch is turned off, at the next start, or when its replacement is removed from the list.
-- **Screen recorder (video only):** switch it on in a game's settings (or the defaults) and a separate notification, with Start and Stop, appears while the game runs. The Vulkan layer copies each frame the game presents (after the upscaler and effects) on the GPU into the input surface of the phone's hardware video encoder (HEVC by default, H.264 or AV1 on request), so the game's CPU time is untouched and our overlays and notifications are never in the video. Size (same as the game, 1080p, 720p, 480p), frame rate (30 or 60), quality and format are settings. Files go to `Epinephro/Screenrecords` on the phone's storage. Games that draw with OpenGL ES need ANGLE on (they then go through the same layer). A recording that is cut off by a crash is not saved; the encoder drops frames instead of ever making the game wait.
+- **Screen recorder:** switch it on in a game's settings (or the defaults) and a separate notification, with Start and Stop, appears while the game runs. The Vulkan layer copies each frame the game presents (after the upscaler and effects) on the GPU into the input surface of the phone's hardware video encoder (HEVC by default, H.264 or AV1 on request), so the game's CPU time is untouched and our overlays and notifications are never in the video. Size (same as the game, 1080p, 720p, 480p), frame rate (30 or 60), quality and format are settings. Files go to `Epinephro/Screenrecords` on the phone's storage. *Record game sound* adds the game's audio; Android asks for permission the first time, and the microphone is not recorded. Games that draw with OpenGL ES need ANGLE on (they then go through the same layer). A recording that is cut off by a crash is not saved; the encoder drops frames instead of ever making the game wait.
 - **Focus guard:** keeps a game running when the notification shade opens.
+- **App crash report:** if Epinephro itself closes, the next start writes why to `Epinephro/logs/latestappcrash.txt`.
+- **Licences:** the licence texts of everything bundled can be read inside the app.
 - **Light mode:** turns off diagnostics (file and asset logging, driver call watching) for the best performance.
 - **Guest log:** a one-tap log of the game's run, which makes debugging possible.
+
+---
+
+### Depth effects (experimental)
+
+A game already works out how far away each pixel is. **Depth capture** keeps a copy of that each frame and hands it to four effects, which turn it on by themselves:
+
+- **SSAO**: darkens creases, corners and places where things touch.
+- **Colour-bounce GI**: a cheap stand-in for global illumination, not ray traced.
+- **Aerial perspective haze**: fades far scenery toward the colour of the sky.
+- **Depth fog with god rays**: fog that thickens with distance, with light shafts.
+
+Copying depth costs memory bandwidth (there is a half-size option), and it does not work if the game's depth is multisampled (MSAA). Results vary a lot between games, and noise or odd shading is possible.
 
 ---
 
