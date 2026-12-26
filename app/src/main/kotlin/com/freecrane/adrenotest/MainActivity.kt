@@ -1308,7 +1308,7 @@ class MainActivity : Activity() {
     private fun picture(b: LinearLayout, view: android.view.View, caption: String) {
         val c = card(b, null)
         c.orientation = LinearLayout.VERTICAL
-        (c.parent as android.view.View).tag = "picture"
+        c.tag = "picture"       // on the inner row: group() uses the card's own tag
         c.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         c.addView(label(caption, 12f, cSub).apply { setPadding(0, dp(8), 0, 0) })
     }
@@ -1992,7 +1992,7 @@ class MainActivity : Activity() {
             else -> null
         }
         // the pictures carry a fixed name, since their captions change with the settings
-        out.add(((v.tag as? String) ?: text(v)?.removeSuffix(" (custom)") ?: v.javaClass.name) to v)
+        out.add(((v.tag as? String) ?: (v as? ViewGroup)?.getChildAt(0)?.tag as? String ?: text(v)?.removeSuffix(" (custom)") ?: v.javaClass.name) to v)
     }
 
     // Rows that were not on the page before open up from nothing, pushing the ones below down.
