@@ -1293,7 +1293,7 @@ class MainActivity : Activity() {
         val fill = cur.first
         val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = roundBg(cCard, 28); setPadding(dp(14), dp(14), dp(14), dp(14))
+            orientation = LinearLayout.VERTICAL; background = roundBg(cCard, 28); setPadding(dp(14), dp(14), dp(14), dp(14)); tag = "readout"
             val drawing = ResolutionPicture(this@MainActivity, "res:${Prefs.scope}", sw, sh, w, h, fill, onFill, Theme.mix(cCard, cSub, 0.6f))
             resPicture = drawing
             addView(drawing,
@@ -1308,6 +1308,7 @@ class MainActivity : Activity() {
     private fun picture(b: LinearLayout, view: android.view.View, caption: String) {
         val c = card(b, null)
         c.orientation = LinearLayout.VERTICAL
+        (c.parent as android.view.View).tag = "picture"
         c.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         c.addView(label(caption, 12f, cSub).apply { setPadding(0, dp(8), 0, 0) })
     }
@@ -1965,22 +1966,76 @@ class MainActivity : Activity() {
 
     private fun refreshPage() {
         ui.removeCallbacks(refreshRunnable)
-        val wait = holdRefreshUntil - android.os.SystemClock.uptimeMillis()
+        val now = android.os.SystemClock.uptimeMillis()
+        // Rebuilding under a moving finger or a fling stalls the scroll, so the page waits until it is at rest.
+        val wait = maxOf(holdRefreshUntil - now, lastScrollAt + 150 - now, if (fingerDown) 100L else 0L)
         if (wait > 0) { ui.postDelayed(refreshRunnable, wait + 20); return }
         buildPage(keepScroll = true)
     }
 
+    private var fingerDown = false
+    private var lastScrollAt = 0L
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> fingerDown = true
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> fingerDown = false
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // The rows of a page, group containers opened up, each named by its first text (its title).
+    private fun rows(v: android.view.View, out: ArrayList<Pair<String, android.view.View>>) {
+        if (v.tag !is String && v is LinearLayout && v.orientation == LinearLayout.VERTICAL) { for (i in 0 until v.childCount) rows(v.getChildAt(i), out); return }
+        fun text(x: android.view.View): String? = when (x) {
+            is TextView -> x.text.toString()
+            is ViewGroup -> (0 until x.childCount).firstNotNullOfOrNull { text(x.getChildAt(it)) }
+            else -> null
+        }
+        // the pictures carry a fixed name, since their captions change with the settings
+        out.add(((v.tag as? String) ?: text(v)?.removeSuffix(" (custom)") ?: v.javaClass.name) to v)
+    }
+
+    // Rows that were not on the page before open up from nothing, pushing the ones below down.
+    private fun reveal(before: android.view.View, after: android.view.View) {
+        val had = ArrayList<Pair<String, android.view.View>>().also { rows(before, it) }.groupingBy { it.first }.eachCount().toMutableMap()
+        val now = ArrayList<Pair<String, android.view.View>>().also { rows(after, it) }
+        for ((name, row) in now) {
+            val left = had[name] ?: 0
+            if (left > 0) { had[name] = left - 1; continue }
+            val full = row.measuredHeight
+            val lp = row.layoutParams
+            if (full <= 0 || lp == null) continue
+            val own = lp.height
+            lp.height = 0; row.alpha = 0f
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 260
+                interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    lp.height = if (f < 1f) (full * f).toInt() else own
+                    row.alpha = f
+                    row.requestLayout()
+                }
+                start()
+            }
+        }
+    }
+
     // A new page comes in quickly: from the right when going deeper, from the left when going back, a fade between equals.
     private var shownDepth = -1
+    private var shownPage = ""
     private fun enterPage(v: android.view.View) {
         val depth = when { page == "games" -> 0; page.startsWith("sec:") -> 2; page.startsWith("override:") -> 3; else -> 1 }
         val before = shownDepth
         shownDepth = depth
+        val same = shownPage == page
+        shownPage = page
         if (before < 0) return
         v.alpha = 0f
-        v.translationX = dp(if (depth > before) 32 else if (depth < before) -32 else 0).toFloat()
+        // another section at the same depth comes in like a deeper one; only a redraw of the same page just fades
+        v.translationX = dp(if (depth < before) -32 else if (depth > before || !same) 32 else 0).toFloat()
         v.animate().alpha(1f).setDuration(140).start()
-        if (depth != before) Expressive.spring(v, androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_X, 0f, 700f, 0.78f)
+        if (depth != before || !same) Expressive.spring(v, androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_X, 0f, 700f, 0.78f)
     }
 
     private fun buildPage(keepScroll: Boolean = false) {
@@ -2006,11 +2061,22 @@ class MainActivity : Activity() {
         }
         val old = pageScroll
         if (keepScroll && old != null && old.parent === content) {
+            val was = old.getChildAt(0)
+            // Measured and laid out before it goes in: a child with no height yet would let a scroll throw the page to the top.
+            val w = old.width - old.paddingLeft - old.paddingRight
+            if (page == "games") box.setPadding(box.paddingLeft, box.paddingTop, box.paddingRight, dp(120))
+            if (w > 0) {
+                box.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+                box.layout(0, 0, w, box.measuredHeight)
+            }
             old.removeAllViews()
             old.addView(box)
+            if (w > 0 && was != null) reveal(was, box)
         } else {
             val sc = ScrollView(this).apply { addView(box); isFillViewport = false }
             pageScroll = sc
+            sc.setOnScrollChangeListener { _, _, _, _, _ -> lastScrollAt = android.os.SystemClock.uptimeMillis() }
             content.removeAllViews()
             content.addView(sc, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             enterPage(sc)
