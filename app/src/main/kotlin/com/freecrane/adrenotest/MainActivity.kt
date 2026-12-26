@@ -2111,7 +2111,9 @@ class MainActivity : Activity() {
         val items = ArrayList<android.view.View>()
         val fab = com.google.android.material.floatingactionbutton.FloatingActionButton(this).apply {
             setImageResource(R.drawable.ic_add); contentDescription = "Add"
-            compatElevation = 0f        // flat like the rest; its shadow was being cut off into hard pixels
+            // flat like the rest, at rest and while pressed
+            compatElevation = 0f; compatPressedTranslationZ = 0f; compatHoveredFocusedTranslationZ = 0f
+            stateListAnimator = null; elevation = 0f
         }
         var open = false
         fun show(on: Boolean) {
@@ -2138,7 +2140,9 @@ class MainActivity : Activity() {
         closeAddMenu = { if (open) { show(false); true } else false }
         layer.addView(scrim, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         layer.addView(column, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.BOTTOM or android.view.Gravity.END).apply { setMargins(0, 0, dp(16), dp(16)) })
+            android.view.Gravity.BOTTOM or android.view.Gravity.END))
+        column.setPadding(dp(16), dp(16), dp(16), dp(16))
+        layer.clipChildren = false
         addColumn = column
         content.addView(layer, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (arriving) pop(fab)
@@ -2468,7 +2472,7 @@ class MainActivity : Activity() {
         setContentView(root)
         root.setOnApplyWindowInsetsListener { v, insets ->
             navBottom = insets.systemWindowInsetBottom
-            v.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
+            v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, 0)
             drawerPanel.setPadding(0, 0, 0, dp(24) + navBottom)
             clearGestureBar()
             insets
@@ -2502,6 +2506,6 @@ class MainActivity : Activity() {
         (statusPanel.layoutParams as? LinearLayout.LayoutParams)?.let { it.bottomMargin = dp(12) + navBottom; statusPanel.layoutParams = it }
         val under = if (panel) 0 else navBottom       // the message panel already stands between the page and the bar
         pageScroll?.let { it.clipToPadding = false; it.setPadding(0, 0, 0, under) }
-        addColumn?.let { c -> (c.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.bottomMargin = dp(16) + under; c.layoutParams = it } }
+        addColumn?.let { c -> (c.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.bottomMargin = under; c.layoutParams = it } }
     }
 }

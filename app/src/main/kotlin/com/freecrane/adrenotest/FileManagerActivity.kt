@@ -110,7 +110,7 @@ class FileManagerActivity : Activity() {
         setContentView(rootView)
         listView.clipToPadding = false      // files scroll behind the see-through navigation bar
         rootView.setOnApplyWindowInsetsListener { v, insets ->
-            v.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
+            v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, 0)
             listView.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
             insets
         }
