@@ -60,12 +60,6 @@
         <item name="materialSwitchStyle">@style/Widget.Material3.CompoundButton.MaterialSwitch</item>
     </style>
     <!-- Material 3 Expressive sizes picked per control (see Expressive.kt) -->
-    <style name="ThemeOverlay.Epi.PlayButton" parent="">
-        <item name="materialButtonStyle">@style/Widget.Epi.Button.Large</item>
-    </style>
-    <style name="Widget.Epi.Button.Large" parent="Widget.Material3Expressive.Button">
-        <item name="materialSizeOverlay">@style/SizeOverlay.Material3Expressive.Button.Large</item>
-    </style>
     <style name="ThemeOverlay.Epi.WideButton" parent="">
         <item name="materialButtonStyle">@style/Widget.Epi.Button.Medium</item>
     </style>

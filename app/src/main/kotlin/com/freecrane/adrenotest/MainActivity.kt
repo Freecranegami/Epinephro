@@ -421,16 +421,58 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun chooseDriverImport() {
-        MaterialAlertDialogBuilder(this).setTitle("Import a driver")
-            .setItems(arrayOf("System file picker", "Browse in Epinephro (if the app closes while picking)")) { _, i ->
-                if (i == 0) systemDriverPicker() else {
-                    val top = android.os.Environment.getExternalStorageDirectory()
-                    val downloads = java.io.File(top, android.os.Environment.DIRECTORY_DOWNLOADS)
-                    browseDriver(if (downloads.listFiles() != null) downloads else top)
-                }
+    // A panel that rises from the bottom, with full-size rows.
+    private fun sheet(title: String, sub: String?, build: (LinearLayout, () -> Unit) -> Unit) {
+        val d = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(28)) }
+        box.addView(com.google.android.material.bottomsheet.BottomSheetDragHandleView(this))
+        box.addView(label(title, 26f, cText, true).apply { setPadding(dp(8), dp(4), dp(8), if (sub == null) dp(16) else dp(4)) })
+        if (sub != null) box.addView(label(sub, 14f, cSub).apply { setPadding(dp(8), 0, dp(8), dp(16)) })
+        build(box) { d.dismiss() }
+        d.setContentView(androidx.core.widget.NestedScrollView(this).apply { addView(box) })
+        d.findViewById<android.view.View>(com.google.android.material.R.id.design_bottom_sheet)?.background =
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(cBg); val r = dp(32).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
-            .setNegativeButton("Cancel", null).show()
+        d.behavior.skipCollapsed = true
+        d.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        d.show()
+    }
+
+    // one row of a sheet: the chosen one is filled, and a row that can be removed carries its own button
+    private fun option(g: LinearLayout, title: String, sub: String?, chosen: Boolean = false, remove: (() -> Unit)? = null, onClick: () -> Unit) {
+        val c = card(g, onClick)
+        c.minimumHeight = dp(68)
+        if (chosen) (c.parent as com.google.android.material.card.MaterialCardView).setCardBackgroundColor(Theme.mix(cCard, cur.first, 0.3f))
+        c.addView(texts(title, sub), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (chosen) c.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_check); setColorFilter(cText); contentDescription = "In use" },
+            LinearLayout.LayoutParams(dp(24), dp(24)))
+        if (remove != null) c.addView(label("Remove", 13f, cAccent, true).apply {
+            gravity = android.view.Gravity.CENTER; minWidth = dp(64); minHeight = dp(44); isClickable = true; isFocusable = true
+            setOnClickListener { remove() }
+        })
+    }
+
+    // one choice out of a list; a text in brackets becomes the row's second line
+    private fun pick(title: String, labels: List<String>, current: Int, onPick: (Int) -> Unit): Unit = sheet(title, null) { box, close ->
+        group(box, null) { g ->
+            labels.forEachIndexed { i, l ->
+                val more = if (l.endsWith(")") && l.contains(" (")) l.substringAfter(" (").dropLast(1) else null
+                option(g, if (more == null) l else l.substringBefore(" ("), more, i == current) { close(); onPick(i) }
+            }
+        }
+    }
+
+    private fun chooseDriverImport(): Unit = sheet("Import a driver", "A .zip driver package or a single .so file") { box, close ->
+        group(box, null) { g ->
+            option(g, "System file picker", "Android's own file window") { close(); systemDriverPicker() }
+            option(g, "Browse in Epinephro", "Use this if the app closes while you are picking") {
+                close()
+                val top = android.os.Environment.getExternalStorageDirectory()
+                val downloads = java.io.File(top, android.os.Environment.DIRECTORY_DOWNLOADS)
+                browseDriver(if (downloads.listFiles() != null) downloads else top)
+            }
+        }
     }
 
     // Choosing the driver inside the app: on low-memory phones Android closes the app while the system's file picker is in front.
@@ -441,21 +483,16 @@ class MainActivity : Activity() {
         val shown = all.filter { !it.name.startsWith(".") && (it.isDirectory || it.name.endsWith(".zip", true) || it.name.endsWith(".so", true)) }
             .sortedWith(compareBy<java.io.File>({ !it.isDirectory }, { it.name.lowercase() }))
         val up = if (dir != top) dir.parentFile else null
-        val names = ArrayList<String>()
-        if (up != null) names.add("\u2191 Up a folder")
-        shown.forEach { names.add(if (it.isDirectory) it.name + "/" else it.name) }
         AppReport.step(this, "driver import: browsing ${dir.path}")
-        val b = MaterialAlertDialogBuilder(this).setTitle(if (dir == top) "Choose a driver (.zip or .so)" else dir.name)
-            .setNegativeButton("Cancel", null)
-        if (names.isEmpty()) b.setMessage("No folders, .zip or .so files here.")
-        else b.setItems(names.toTypedArray()) { _, i ->
-            if (up != null && i == 0) browseDriver(up)
-            else {
-                val f = shown[i - (if (up != null) 1 else 0)]
-                if (f.isDirectory) browseDriver(f) else importDriver(Uri.fromFile(f))
+        sheet(if (dir == top) "Choose a driver" else dir.name, if (shown.isEmpty()) "No folders, .zip or .so files here." else null) { box, close ->
+            group(box, null) { g ->
+                if (up != null) option(g, "\u2191 Up a folder", null) { close(); browseDriver(up) }
+                for (f in shown) option(g, f.name, if (f.isDirectory) "Folder" else Caches.fmt(f.length())) {
+                    close()
+                    if (f.isDirectory) browseDriver(f) else importDriver(Uri.fromFile(f))
+                }
             }
         }
-        b.show()
     }
 
     private fun systemDriverPicker() {
@@ -481,31 +518,15 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun chooseGpu(out: TextView) {
-        val labels = GpuSpoof.presets.map { it.label }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("GPU the game sees")
-            .setSingleChoiceItems(labels, GpuSpoof.index(this)) { d, which ->
-                GpuSpoof.set(this, which)
-                out.text = "GPU spoof: ${GpuSpoof.presets[which].label}\nApplies the next time the game starts."
-                d.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    private fun chooseGpu(out: TextView): Unit = pick("GPU the game sees", GpuSpoof.presets.map { it.label }, GpuSpoof.index(this)) { which ->
+        GpuSpoof.set(this, which)
+        out.text = "GPU spoof: ${GpuSpoof.presets[which].label}\nApplies the next time the game starts."
     }
 
-    private fun chooseDevice(out: TextView) {
-        val labels = GpuSpoof.devices.map { it.label }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Phone the game sees (also sets GPU + CPU)")
-            .setSingleChoiceItems(labels, GpuSpoof.deviceIndex(this)) { d, which ->
-                GpuSpoof.setDevice(this, which)
-                out.text = "Device spoof: ${GpuSpoof.devices[which].label}\nGPU: ${GpuSpoof.presets[GpuSpoof.index(this)].label}\n" +
-                    "CPU: ${GpuSpoof.cpus[GpuSpoof.cpuIndex(this)].label}\nApplies the next time the game starts."
-                d.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    private fun chooseDevice(out: TextView): Unit = pick("Phone the game sees", GpuSpoof.devices.map { it.label }, GpuSpoof.deviceIndex(this)) { which ->
+        GpuSpoof.setDevice(this, which)
+        out.text = "Device spoof: ${GpuSpoof.devices[which].label}\nGPU: ${GpuSpoof.presets[GpuSpoof.index(this)].label}\n" +
+            "CPU: ${GpuSpoof.cpus[GpuSpoof.cpuIndex(this)].label}\nApplies the next time the game starts."
     }
 
     // ---------- Vulkan driver choice ----------
@@ -513,44 +534,44 @@ class MainActivity : Activity() {
     private fun chooseDriver(out: TextView) {
         val drivers = Drivers.list(this)
         if (drivers.isEmpty()) { out.text = "No driver found."; return }
-        var sel = drivers.indexOfFirst { it.id == Drivers.currentId(this) }.coerceAtLeast(0)
-        val labels = drivers.map { it.label }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Vulkan driver for the game")
-            .setSingleChoiceItems(labels, sel) { _, which -> sel = which }
-            .setPositiveButton("Use") { _, _ ->
-                val d = drivers[sel]
-                Drivers.select(this, d.id)
-                out.text = "Driver: ${d.label}\nApplies the next time the game starts. " +
-                    "If the game then fails to start, pick another driver or the system driver."
+        val used = Drivers.currentId(this)
+        sheet("Vulkan driver", "Applies the next time the game starts") { box, close ->
+            group(box, null) { g ->
+                for (d in drivers) {
+                    val about = if (d.id == Drivers.SYSTEM_ID) "The phone's own" else listOf(d.kind, d.version).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val delete: (() -> Unit)? = if (d.id == Drivers.SYSTEM_ID) null else ({
+                        MaterialAlertDialogBuilder(this).setTitle("Delete this driver?").setMessage(d.name)
+                            .setPositiveButton("Delete") { _, _ ->
+                                close()
+                                out.text = if (Drivers.delete(this, d.id)) "Deleted ${d.name}." else "Couldn't delete ${d.name}."
+                                refreshPage()
+                            }.setNegativeButton("Cancel", null).show()
+                    })
+                    option(g, d.name, about, d.id == used, delete) {
+                        close()
+                        Drivers.select(this, d.id)
+                        out.text = "Driver: ${d.label}\nApplies the next time the game starts. If the game then fails to start, pick another driver or the system driver."
+                        refreshPage()
+                    }
+                }
             }
-            .setNegativeButton("Import...") { _, _ ->
-                chooseDriverImport()
+            group(box, "Add more") { g ->
+                option(g, "Download drivers", "From GitHub") { close(); chooseDriverRepo() }
+                option(g, "Import a driver", "From a file on this phone") { close(); chooseDriverImport() }
             }
-            .setNeutralButton("Delete") { _, _ ->
-                val d = drivers[sel]
-                out.text = if (d.id == Drivers.SYSTEM_ID) "The phone's own driver can't be deleted."
-                           else if (Drivers.delete(this, d.id)) "Deleted ${d.name}." else "Couldn't delete ${d.name}."
-            }
-            .show()
+        }
     }
 
     // ----- downloading drivers from GitHub -----
 
-    private fun chooseDriverRepo() {
-        val repos = DriverRepo.list(this)
-        val items = repos.map { "${it.title}\n${it.path}" } + "+ Add a repository"
-        val b = MaterialAlertDialogBuilder(this)
-            .setTitle(if (Drivers.isMali()) "Download drivers (these are for Adreno GPUs)" else "Download drivers")
-            .setItems(items.toTypedArray()) { _, i -> if (i < repos.size) listDrivers(repos[i]) else addDriverRepo() }
-            .setNegativeButton("Cancel", null)
-        if (repos.any { !it.builtIn }) b.setNeutralButton("Remove a repository") { _, _ ->
-            val own = repos.filter { !it.builtIn }
-            MaterialAlertDialogBuilder(this).setTitle("Remove which repository?")
-                .setItems(own.map { it.path }.toTypedArray()) { _, i -> DriverRepo.remove(this, own[i].path); chooseDriverRepo() }
-                .setNegativeButton("Cancel", null).show()
+    private fun chooseDriverRepo(): Unit = sheet("Download drivers", if (Drivers.isMali()) "These are for Adreno GPUs" else "Pick a source") { box, close ->
+        group(box, null) { g ->
+            for (r in DriverRepo.list(this)) {
+                val forget: (() -> Unit)? = if (r.builtIn) null else ({ close(); DriverRepo.remove(this, r.path); chooseDriverRepo() })
+                option(g, r.title, r.path, remove = forget) { close(); listDrivers(r) }
+            }
         }
-        b.show()
+        group(box, null) { g -> option(g, "Add a repository", "Any GitHub repository with driver .zip files") { close(); addDriverRepo() } }
     }
 
     private fun addDriverRepo() {
@@ -585,10 +606,12 @@ class MainActivity : Activity() {
                     MaterialAlertDialogBuilder(this).setTitle(repo.title).setMessage(why)
                         .setPositiveButton("Back") { _, _ -> chooseDriverRepo() }.setNegativeButton("Close", null).show()
                 } else {
-                    val items = list.map { "${it.name.removeSuffix(".zip")}\n${it.tag} · ${Caches.fmt(it.size)}" }.toTypedArray()
-                    MaterialAlertDialogBuilder(this).setTitle(repo.title)
-                        .setItems(items) { _, i -> downloadDriver(list[i]) }
-                        .setPositiveButton("Back") { _, _ -> chooseDriverRepo() }.setNegativeButton("Close", null).show()
+                    sheet(repo.title, repo.path) { box, close ->
+                        group(box, null) { g ->
+                            for (a in list) option(g, a.name.removeSuffix(".zip"), "${a.tag} · ${Caches.fmt(a.size)}") { close(); downloadDriver(a) }
+                        }
+                        group(box, null) { g -> option(g, "Back to sources", null) { close(); chooseDriverRepo() } }
+                    }
                 }
             }
         }.start()
@@ -613,7 +636,7 @@ class MainActivity : Activity() {
             setPadding(dp(24), dp(16), dp(24), 0)
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val dialog = MaterialAlertDialogBuilder(this).setTitle("Downloading ${a.name.removeSuffix(".zip")}").setView(wrap)
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("Downloading driver").setMessage(a.name.removeSuffix(".zip")).setView(wrap)
             .setNegativeButton("Cancel") { _, _ -> cancelled.set(true) }.setCancelable(false).show()
         val app = applicationContext
         Thread {
@@ -736,20 +759,13 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun chooseUpscaler(out: TextView) {
-        val labels = Tweaks.upscalers.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Upscaler")
-            .setSingleChoiceItems(labels, Tweaks.upscaler(this)) { d, which ->
-                Tweaks.setUpscaler(this, which)
-                d.dismiss()
-                out.text = if (which == 0) "Upscaler OFF. Applies the next time the game starts."
-                else "Upscaler: ${Tweaks.upscalers[which]}. Whenever the game renders smaller than the screen (the Resolution you set here, " +
-                    "or the game's own resolution option) the picture is upscaled to the screen. " +
-                    (if (Tweaks.resW(this) <= 0 && which != 6) "With Resolution on Native it only works if the game itself is set below the screen size. " else "") +
-                    "Applies the next time the game starts. If the screen goes black, turn the upscaler off."
-            }
-            .show()
+    private fun chooseUpscaler(out: TextView): Unit = pick("Upscaler", Tweaks.upscalers, Tweaks.upscaler(this)) { which ->
+        Tweaks.setUpscaler(this, which)
+        out.text = if (which == 0) "Upscaler OFF. Applies the next time the game starts."
+        else "Upscaler: ${Tweaks.upscalers[which]}. Whenever the game renders smaller than the screen (the Resolution you set here, " +
+            "or the game's own resolution option) the picture is upscaled to the screen. " +
+            (if (Tweaks.resW(this) <= 0 && which != 6) "With Resolution on Native it only works if the game itself is set below the screen size. " else "") +
+            "Applies the next time the game starts. If the screen goes black, turn the upscaler off."
     }
 
     private fun editTurnipEnv(out: TextView) {
@@ -965,17 +981,9 @@ class MainActivity : Activity() {
                    else "Steady resolution OFF: the game changes its own resolution as it likes. Applies the next time the game starts."
     }
 
-    private fun chooseCpu(out: TextView) {
-        val labels = GpuSpoof.cpus.map { it.label }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("CPU the game sees")
-            .setSingleChoiceItems(labels, GpuSpoof.cpuIndex(this)) { d, which ->
-                GpuSpoof.setCpu(this, which)
-                out.text = "CPU spoof: ${GpuSpoof.cpus[which].label}\nApplies the next time the game starts."
-                d.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    private fun chooseCpu(out: TextView): Unit = pick("CPU the game sees", GpuSpoof.cpus.map { it.label }, GpuSpoof.cpuIndex(this)) { which ->
+        GpuSpoof.setCpu(this, which)
+        out.text = "CPU spoof: ${GpuSpoof.cpus[which].label}\nApplies the next time the game starts."
     }
 
     // ---------- UI ----------
@@ -1130,12 +1138,18 @@ class MainActivity : Activity() {
         if (!sub.isNullOrEmpty()) addView(label(sub, 13f, cSub).apply { setPadding(0, dp(2), 0, 0) })
     }
 
-    private fun action(b: LinearLayout, title: String, sub: String?, danger: Boolean = false, onClick: () -> Unit) {
+    private fun action(b: LinearLayout, title: String, sub: String?, danger: Boolean = false, opens: Boolean = true, onClick: () -> Unit) {
         val c = card(b, onClick)
         addRowTexts(c, title, sub)
         if (danger) ((c.getChildAt(0) as ViewGroup).getChildAt(0) as TextView).setTextColor(if (Theme.light) 0xFFB3261E.toInt() else 0xFFFFB4AB.toInt())
-        c.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_chevron); setColorFilter(cSub) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        if (opens) c.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_chevron); setColorFilter(cSub) }, LinearLayout.LayoutParams(dp(24), dp(24)))
     }
+
+    // a row that does its work on the spot: no arrow, since nothing opens
+    private fun command(b: LinearLayout, title: String, sub: String?, onClick: () -> Unit) = action(b, title, sub, opens = false, onClick = onClick)
+
+    // a row that only tells something: nothing happens when it is tapped
+    private fun info(b: LinearLayout, title: String, sub: String?) = addRowTexts(card(b, null), title, sub)
 
     // Settings that only do something on an Adreno GPU get "(Adreno)" on a Mali phone; Adreno phones see the plain name.
     private fun ad(title: String): String = if (Drivers.isMali()) "$title (Adreno)" else title
@@ -1262,14 +1276,26 @@ class MainActivity : Activity() {
             else -> "upscaled to $screen with ${Tweaks.upscalers[up].substringBefore(" (")}"
         }
         if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) path += ", with frame generation"
-        val bg = if (Theme.light) 0xFF1D1B20.toInt() else cCard
+        val w = if (native) sw else rw; val h = if (native) sh else rh
+        if (w.toLong() * sh != h.toLong() * sw) path += if (Tweaks.stretch(this)) ", stretched to fill" else ", with black bars"
+        val fill = cur.first
+        val onFill = if (android.graphics.Color.luminance(fill) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = roundBg(bg, 24); setPadding(dp(22), dp(18), dp(22), dp(18))
-            addView(label("Game resolution", 12f, 0xFFB9B5C4.toInt()))
-            addView(label(if (native) screen else "$rw × $rh", 30f, android.graphics.Color.WHITE, true))
-            addView(label(path.replaceFirstChar { it.uppercase() }, 13f, 0xFFD5D1E0.toInt()))
+            orientation = LinearLayout.VERTICAL; background = roundBg(cCard, 28); setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(ResolutionPicture(this@MainActivity, "res:${Prefs.scope}", sw, sh, w, h, fill, onFill, Theme.mix(cCard, cSub, 0.6f)),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(label(path.replaceFirstChar { it.uppercase() }, 13f, cSub).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(10), 0, 0) })
+            contentDescription = "Game resolution $w by $h. $path"
         }
         b.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+    }
+
+    // a drawing in a card of its own, with a line saying how to read it
+    private fun picture(b: LinearLayout, view: android.view.View, caption: String) {
+        val c = card(b, null)
+        c.orientation = LinearLayout.VERTICAL
+        c.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        c.addView(label(caption, 12f, cSub).apply { setPadding(0, dp(8), 0, 0) })
     }
 
     private fun resolutionChoices(b: LinearLayout) {
@@ -1291,7 +1317,7 @@ class MainActivity : Activity() {
         renderReadout(b)
         group(b, "Picture") { g ->
             resolutionChoices(g)
-            toggle(g, "Stretch to fit", "Scales the picture to fill the whole screen even if its shape differs. Off: keeps the shape, with black bars", { Tweaks.stretch(this) }) { toggleStretch(outView) }
+            toggle(g, "Stretch to fit", "Scales the picture to fill the whole screen even if its shape differs. Off: keeps the shape, with black bars", { Tweaks.stretch(this) }) { toggleStretch(outView); refreshPage() }
             toggle(g, "Steady resolution", "For games that lower their resolution when the GPU is busy. The game is shown GPU frame times 8 times shorter than they really are, so it stays at its largest size. Only works if the game times itself with Vulkan GPU timestamps. The frame rate can drop in heavy scenes.", { Tweaks.drsLock(this) }) { toggleDrs(outView) }
         }
         // each upscaler's own settings are shown only while it is the one chosen (their stored values are kept either way)
@@ -1308,9 +1334,10 @@ class MainActivity : Activity() {
                 toggle(g, ad("FSR half precision"), "Runs the FSR upscale in 16-bit maths, which is faster on Adreno GPUs. Turn it off if the picture shows odd colours or noise. Applies the next time the game starts.",
                     { Tweaks.fsrHalf(this) }) { Tweaks.setFsrHalf(this, !Tweaks.fsrHalf(this)); outView.text = "FSR half precision ${if (Tweaks.fsrHalf(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             }
-            if (Prefs.scope == null) action(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
+            if (Prefs.scope == null) command(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         }
         group(b, "Display") { g ->
+            picture(g, FrameTiming(this, Tweaks.pace(this) != 0, cur.first), if (Tweaks.pace(this) != 0) "Frames released at even intervals" else "Frames arriving unevenly. An illustration, not a measurement of your game")
             choices(g, "Frame pacing", "Holds frames back to even intervals, which reduces stutter. Pick a rate the game can hold (fps)",
                 Tweaks.paceFps.map { if (it == 0) "Off" else "$it" }, Tweaks.paceFps.indexOf(Tweaks.pace(this)).coerceAtLeast(0), 5) { Tweaks.setPace(this, Tweaks.paceFps[it]) }
             toggle(g, "HDR10 output (experimental)", "Games with their own HDR output are passed through as they are. Other games get a light expansion to HDR10: brighter highlights, wider colours", { Tweaks.hdr(this) }) { toggleHdr(outView); refreshPage() }
@@ -1342,6 +1369,8 @@ class MainActivity : Activity() {
         mainSwitch(b, "Frame generation (2x)", if (Tweaks.fgReady(this)) "Makes an in-between frame for every game frame (${if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling"})" else "Import Lossless.dll first, or pick the Win-FG engine",
             { Tweaks.lsfg(this) }) { toggleLsfg(outView) }
         group(b, "Engine") { g ->
+            val making = Tweaks.lsfg(this) && Tweaks.fgReady(this)
+            picture(g, GeneratedFrames(this, making, cur.first), if (making) "Filled: frames the game draws. Outlined: frames made in between" else "The frames the game draws. Turn it on to see where the made ones go")
             choices(g, "Frame generation engine", "Win-FG is built in; Lossless Scaling needs your Lossless.dll", listOf("Lossless Scaling", "Win-FG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
             if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) {
                 if (Tweaks.fgEngine(this) == 1)
@@ -1351,7 +1380,7 @@ class MainActivity : Activity() {
             }
             if (withDll && Tweaks.fgEngine(this) == 0) {
                 action(g, "Import Lossless.dll", if (Lsfg.installed(this)) "Imported" else "Not imported") { importLossless(outView) }
-                action(g, "Check Lossless.dll", "Tests that the shaders can be used on this phone") { checkLossless(outView) }
+                command(g, "Check Lossless.dll", "Tests that the shaders can be used on this phone") { checkLossless(outView) }
             }
         }
     }
@@ -1476,7 +1505,7 @@ class MainActivity : Activity() {
             choices(g, "Stick update rate", "Most updates per second sent to the game; All sends every touch sample",
                 Pad.stickRates.map { if (it == 0) "All" else "$it" }, Pad.stickRates.indexOf(Pad.stickHz(this))) { Pad.setStickHz(this, Pad.stickRates[it]) }
             toggle(g, "Vibrate on press", "A tiny tick when a button is pressed", { Pad.haptics(this) }) { Pad.setHaptics(this, !Pad.haptics(this)) }
-            action(g, "Reset layout", "Back to the standard Xbox layout") { Pad.resetLayout(this); outView.text = "Layout reset."; refreshPage() }
+            command(g, "Reset layout", "Back to the standard Xbox layout") { Pad.resetLayout(this); outView.text = "Layout reset."; refreshPage() }
         }
     }
 
@@ -1573,12 +1602,12 @@ class MainActivity : Activity() {
         val scope = Prefs.scope
         if (scope != null) {
             val n = Caches.gameSize(this, scope)
-            action(b, "Pipeline cache of this game", if (n > 0) Caches.fmt(n) + ". Tap to delete." else "Nothing saved yet") {
+            command(b, "Pipeline cache of this game", if (n > 0) Caches.fmt(n) + ". Tap to delete." else "Nothing saved yet") {
                 if (n > 0) Caches.clear(this, scope).also { outView.text = "Pipeline cache deleted."; refreshPage() }
             }
         } else {
             val games = Caches.games(this)
-            action(b, "Pipeline caches", Caches.fmt(Caches.totalSize(this)) + " in total" + if (games.isEmpty()) " (nothing saved yet)" else "") { }
+            info(b, "Pipeline caches", Caches.fmt(Caches.totalSize(this)) + " in total" + if (games.isEmpty()) " (nothing saved yet)" else "")
             for (g in games) {
                 action(b, GameMeta.name(this, g), Caches.fmt(Caches.gameSize(this, g)) + ". Tap to delete.") {
                     MaterialAlertDialogBuilder(this).setTitle("Delete this cache?").setMessage("${GameMeta.name(this, g)} will build its shaders again the next time you play. Nothing else is lost.")
@@ -1591,14 +1620,14 @@ class MainActivity : Activity() {
                     .setPositiveButton("Delete") { _, _ -> Caches.clear(this, null); outView.text = "Pipeline caches deleted."; refreshPage() }
                     .setNegativeButton("Cancel", null).show()
             }
-            action(b, "Temporary files", Caches.fmt(Caches.tempSize(this)) + ". Tap to delete.") {
+            command(b, "Temporary files", Caches.fmt(Caches.tempSize(this)) + ". Tap to delete.") {
                 Caches.clearTemp(this); outView.text = "Temporary files deleted."; refreshPage()
             }
             val left = Caches.leftoverSize(this)
-            action(b, "Leftovers of removed games", if (left > 0) Caches.fmt(left) + " left behind by removed or interrupted imports. Tap to delete." else "Nothing left behind") {
+            command(b, "Leftovers of removed games", if (left > 0) Caches.fmt(left) + " left behind by removed or interrupted imports. Tap to delete." else "Nothing left behind") {
                 if (left > 0) Thread { Caches.clearLeftovers(this); runOnUiThread { outView.text = "Leftovers deleted."; refreshPage() } }.start()
             }
-            action(b, "Where the space goes", "Shows the biggest items in the app's storage") {
+            command(b, "Where the space goes", "Shows the biggest items in the app's storage") {
                 Thread { val t = Caches.breakdown(this); runOnUiThread { outView.text = t.ifEmpty { "Nothing big." } } }.start()
             }
         }
@@ -1700,7 +1729,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(64), dp(64)).apply { rightMargin = dp(16) })
             top.addView(texts(GameMeta.name(this, pkg), Engines.read(File(filesDir, "guests/$pkg"))?.let { Engines.hint(it) } ?: pkg), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             head.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            val play = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_PlayButton)).apply {
+            val play = com.google.android.material.button.MaterialButton(android.view.ContextThemeWrapper(this, R.style.ThemeOverlay_Epi_WideButton)).apply {
                 text = "Play"; isAllCaps = false; setIconResource(R.drawable.ic_play)
                 iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
                 setOnClickListener { playGame(pkg) }
@@ -1727,14 +1756,14 @@ class MainActivity : Activity() {
         group(box, "Game") { g ->
             action(g, "Name", GameMeta.name(this, pkg)) { renameGame(pkg) }
             action(g, "Icon", if (GameMeta.hasCustomIcon(this, pkg)) "Custom picture" else "The game's own") { chooseIcon(pkg) }
-            action(g, "Package", pkg) { }
+            info(g, "Package", pkg)
         }
         group(box, "Files") { g ->
             action(g, "Files", "Browse this game's data and OBB") { startActivity(Intent(this, FileManagerActivity::class.java).putExtra("pkg", pkg)) }
             action(g, "Override files", if (Overrides.enabled(this, pkg)) "On, ${Overrides.list(this, pkg).size} file(s)" else "Off. Replace files in this game's folder with your own") { showPage("override:$pkg") }
         }
         group(box, "Starting") { g ->
-            action(g, "Add shortcut to the home screen", "Starts this game directly") { pinShortcut(pkg) }
+            command(g, "Add shortcut to the home screen", "Starts this game directly") { pinShortcut(pkg) }
         }
         group(box, "Reset and remove") { g ->
             action(g, "Reset this game's settings", "Go back to the defaults") {
@@ -1846,24 +1875,24 @@ class MainActivity : Activity() {
     private fun toolsPage(box: LinearLayout) {
         header(box, "Games")
         action(box, "Import game", "APK files and OBB") { pickApk() }
-        action(box, "Imported list", "What was imported and how it was read") { showImported(outView) }
+        command(box, "Imported list", "What was imported and how it was read") { showImported(outView) }
         action(box, "File manager", "Browse every game's files") { startActivity(Intent(this, FileManagerActivity::class.java)) }
         header(box, "Logs")
-        action(box, "Guest log", "Copies the game's log: send this when something is wrong") { GuestLog.copy(this, outView) }
-        action(box, "Show log", "The last lines of the phone's log, here") { showLog() }
-        action(box, "Copy log", "The last 700 lines to the clipboard") { copyLog() }
-        action(box, "App crash report", "If Epinephro itself closed: saves why, to send") { appReport() }
+        command(box, "Guest log", "Copies the game's log: send this when something is wrong") { GuestLog.copy(this, outView) }
+        command(box, "Show log", "The last lines of the phone's log, here") { showLog() }
+        command(box, "Copy log", "The last 700 lines to the clipboard") { copyLog() }
+        command(box, "App crash report", "If Epinephro itself closed: saves why, to send") { appReport() }
     }
 
     private fun diagPage(box: LinearLayout) {
         header(box, "Tests")
-        action(box, "Probe: system driver", null) { runProbe(false, outView) }
-        action(box, "Probe: custom driver", null) { runProbe(true, outView) }
-        action(box, "Render: system driver", null) { runRender(false, outView) }
-        action(box, "Render: custom driver", null) { runRender(true, outView) }
-        action(box, "Linked: system driver", null) { linkedTest(false, outView) }
-        action(box, "Linked: custom driver", null) { linkedTest(true, outView) }
-        action(box, "Linked: shim", null) { linkedShim(outView) }
+        command(box, "Probe: system driver", null) { runProbe(false, outView) }
+        command(box, "Probe: custom driver", null) { runProbe(true, outView) }
+        command(box, "Render: system driver", null) { runRender(false, outView) }
+        command(box, "Render: custom driver", null) { runRender(true, outView) }
+        command(box, "Linked: system driver", null) { linkedTest(false, outView) }
+        command(box, "Linked: custom driver", null) { linkedTest(true, outView) }
+        command(box, "Linked: shim", null) { linkedShim(outView) }
         val sv = SurfaceView(this)
         sv.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) { surface = h.surface }
@@ -2287,6 +2316,7 @@ class MainActivity : Activity() {
         }
         val drawerScroll = ScrollView(this).apply {
             addView(drawerPanel)
+            isVerticalScrollBarEnabled = false      // a straight bar doesn't belong on a rounded panel
             val r = dp(16).toFloat()
             background = android.graphics.drawable.GradientDrawable().apply { setColor(cBar); cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) }
             elevation = dp(8).toFloat()
