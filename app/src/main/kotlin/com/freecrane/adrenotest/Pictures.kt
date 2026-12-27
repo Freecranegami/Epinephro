@@ -16,6 +16,8 @@ private val lastDrawn = HashMap<String, FloatArray>()
 abstract class MorphView(ctx: Context, private val key: String, private var target: FloatArray) : View(ctx) {
     protected val value = (lastDrawn[key]?.takeIf { it.size == target.size } ?: target).copyOf()
     private var run: ValueAnimator? = null
+    // the same move without the overshoot, for anything that is read: a number must not run past its target and back
+    protected val steady = (lastDrawn["$key#"]?.takeIf { it.size == target.size } ?: target).copyOf()
     protected fun px(dp: Float) = dp * resources.displayMetrics.density
 
     // starts moving straight away, without waiting for the page to be drawn again
@@ -28,14 +30,21 @@ abstract class MorphView(ctx: Context, private val key: String, private var targ
     private fun go() {
         run?.cancel()
         val from = value.copyOf()
+        val fromSteady = steady.copyOf()
         val to = target.copyOf()
-        if (from.contentEquals(to)) { lastDrawn[key] = to; return }
+        if (from.contentEquals(to) && fromSteady.contentEquals(to)) { lastDrawn[key] = to; lastDrawn["$key#"] = to; return }
         run = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 450
             interpolator = OvershootInterpolator(1.1f)
             addUpdateListener {
                 val f = it.animatedValue as Float
-                for (i in value.indices) value[i] = from[i] + (to[i] - from[i]) * f
+                val t = (it.currentPlayTime / it.duration.toFloat()).coerceIn(0f, 1f)
+                val s = 1f - (1f - t) * (1f - t)
+                for (i in value.indices) {
+                    value[i] = from[i] + (to[i] - from[i]) * f
+                    steady[i] = fromSteady[i] + (to[i] - fromSteady[i]) * s
+                }
+                lastDrawn["$key#"] = steady.copyOf()
                 lastDrawn[key] = value.copyOf()     // a rebuilt page carries on from here
                 invalidate()
             }
@@ -75,10 +84,12 @@ class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, pri
         paint.style = Paint.Style.FILL; paint.color = fill
         c.drawRoundRect(x, y, x + w, y + h, px(20f), px(20f), paint)
 
-        val text = "${Math.round(value[0])} × ${Math.round(value[1])}"
+        val text = "${Math.round(steady[0])} × ${Math.round(steady[1])}"
         paint.color = onFill; paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        paint.textSize = minOf(px(30f), h * 0.4f, w / 7f)
+        var sw = steady[0] / screenW; var sh = steady[1] / screenH
+        val sOver = maxOf(1f, sw, sh); sw /= sOver; sh /= sOver
+        paint.textSize = minOf(px(30f), height * sh * 0.4f, width * sw / 7f)
         c.drawText(text, width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2, paint)
     }
 }
@@ -87,20 +98,22 @@ class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, pri
 class GeneratedFrames(ctx: Context, on: Boolean, private val fill: Int) :
     MorphView(ctx, "framegen", floatArrayOf(if (on) 1f else 0f)) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ROOM = 6f     // dp
 
     fun show(on: Boolean) = moveTo(floatArrayOf(if (on) 1f else 0f))
 
-    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), px(48f).toInt())
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), px(48f + 2 * ROOM).toInt())
 
     override fun onDraw(c: Canvas) {
         val n = 6
         val step = width / n.toFloat()
         val w = step * 0.4f
+        val top = px(ROOM); val tall = height - 2 * top
         for (i in 0 until n) {
             val x = i * step + step * 0.05f
             paint.style = Paint.Style.FILL; paint.color = fill
-            c.drawRoundRect(x, 0f, x + w, height.toFloat(), px(10f), px(10f), paint)
-            val h = height * value[0].coerceAtLeast(0f)
+            c.drawRoundRect(x, top, x + w, top + tall, px(10f), px(10f), paint)
+            val h = tall * value[0].coerceAtLeast(0f)
             if (h < px(2f)) continue
             val gx = i * step + step * 0.55f
             paint.style = Paint.Style.STROKE; paint.strokeWidth = px(2f)
