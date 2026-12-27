@@ -125,8 +125,9 @@ static void *present_thread(void *unused) {
         for (uint32_t i = 0; i < j.count; i++) {
             pthread_mutex_lock(&j_mu);
             const int behind = hurry;                   /* we are holding the game up: show the rest at once */
+            const int backlog = j_head - j_tail > 1;    /* the next frame is already waiting: catch up at half spacing */
             pthread_mutex_unlock(&j_mu);
-            const int64_t due = at + step * (int64_t)i;
+            const int64_t due = at + (backlog ? step / 2 : step) * (int64_t)i;
             if (step && !behind && due > now_ns()) sleep_until(due);
             VkPresentInfoKHR p = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &j.wait[i],
                 .swapchainCount = 1, .pSwapchains = &j.swapchain, .pImageIndices = &j.image[i] };

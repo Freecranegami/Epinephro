@@ -1151,7 +1151,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     rci.flags = 0;
     rci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (vkshim_rec_wanted() ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);   /* the recorder copies from these */
     if (c->lg) {                                           /* one image more per generated frame shown next to the game's */
-        rci.minImageCount = ci.minImageCount + (uint32_t)lg_frames() + (vkshim_pace_on() ? 1u : 0u);   /* paced frames are held a little longer */
+        rci.minImageCount = ci.minImageCount + (uint32_t)lg_frames();
         if (caps.maxImageCount && rci.minImageCount > caps.maxImageCount) rci.minImageCount = caps.maxImageCount;
     }
     VkSwapchainKHR sc = VK_NULL_HANDLE;
