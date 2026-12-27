@@ -33,7 +33,7 @@ object GuestAssetPacks {
             val m = mgr.methods.firstOrNull { it.name == name && it.parameterCount == 1 } ?: return null
             try { m.invoke(proxy, arg) } catch (e: InvocationTargetException) { throw e.targetException }
         } catch (t: Throwable) {
-            Log.w(TAG, "asset packs: local $name failed: $t")
+            GLog.w(TAG, "asset packs: local $name failed: $t")
             null
         }
     }
@@ -43,7 +43,7 @@ object GuestAssetPacks {
         return try {
             doWrap(real)
         } catch (t: Throwable) {
-            Log.w(TAG, "asset packs: wrap failed: $t")
+            GLog.w(TAG, "asset packs: wrap failed: $t")
             real
         }
     }
@@ -58,9 +58,9 @@ object GuestAssetPacks {
         for (n in listOf("AssetPackManager", "AssetPackLocation", "AssetPackState", "AssetPackStates")) {
             try {
                 val c = Class.forName(PKG + n, false, ld)
-                Log.i(TAG, "asset packs: $n: " + c.declaredMethods.joinToString("; ") { sig(it) })
+                GLog.i(TAG, "asset packs: $n: " + c.declaredMethods.joinToString("; ") { sig(it) })
             } catch (t: Throwable) {
-                Log.w(TAG, "asset packs: no class $n: $t")
+                GLog.w(TAG, "asset packs: no class $n: $t")
             }
         }
     }
@@ -93,19 +93,19 @@ object GuestAssetPacks {
             }
         }
         val local = packs.keys
-        Log.i(TAG, "asset packs: wrapping the manager, local packs=$local")
+        GLog.i(TAG, "asset packs: wrapping the manager, local packs=$local")
 
         return Proxy.newProxyInstance(ld, arrayOf(mgr)) { _, m, args ->
             val a: Array<Any?> = args ?: emptyArray()
-            Log.i(TAG, "asset packs: call ${m.name}(" + a.joinToString(",") { describe(it) } + ")")
+            GLog.i(TAG, "asset packs: call ${m.name}(" + a.joinToString(",") { describe(it) } + ")")
             try {
                 val mine = answer(ld, m, a, local, sizes, packs, root)
                 if (mine != null) {
-                    Log.i(TAG, "asset packs: ${m.name} answered from the local packs")
+                    GLog.i(TAG, "asset packs: ${m.name} answered from the local packs")
                     return@newProxyInstance mine
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "asset packs: local answer for ${m.name} failed: $t")
+                GLog.w(TAG, "asset packs: local answer for ${m.name} failed: $t")
             }
             try {
                 m.invoke(real, *a)
@@ -206,9 +206,9 @@ object GuestAssetPacks {
             return ctor.newInstance(*fill(ctor.parameterTypes))
         }
         // 3. nothing fits: say what is there, so the next attempt can use the real names
-        Log.w(TAG, "asset packs: no way to build AssetPackStates. methods: " +
+        GLog.w(TAG, "asset packs: no way to build AssetPackStates. methods: " +
             statesCls.declaredMethods.joinToString("; ") { sig(it) })
-        Log.w(TAG, "asset packs: AssetPackStates constructors: " +
+        GLog.w(TAG, "asset packs: AssetPackStates constructors: " +
             statesCls.declaredConstructors.joinToString("; ") { c -> c.parameterTypes.joinToString(",") { it.simpleName } } +
             "; subclass=" + (impl?.name ?: "none found"))
         return null
@@ -239,9 +239,9 @@ object GuestAssetPacks {
             for ((n, fs) in packs) locationFor(ld, n, fs, root)
             val st = Class.forName(PKG + "AssetPackStates", false, ld)
             findStatesImpl(ld, st)
-            Log.i(TAG, "asset packs: answers prepared in ${System.currentTimeMillis() - t0} ms")
+            GLog.i(TAG, "asset packs: answers prepared in ${System.currentTimeMillis() - t0} ms")
         } catch (t: Throwable) {
-            Log.w(TAG, "asset packs: prewarm failed: $t")
+            GLog.w(TAG, "asset packs: prewarm failed: $t")
         }
     }
 
@@ -259,7 +259,7 @@ object GuestAssetPacks {
                     if (c != statesCls && statesCls.isAssignableFrom(c) && !Modifier.isAbstract(c.modifiers)) return c
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "asset packs: scanning $path failed: $t")
+                GLog.w(TAG, "asset packs: scanning $path failed: $t")
             }
         }
         return null
@@ -322,20 +322,20 @@ object GuestAssetPacks {
                 val free = root.usableSpace
                 if (free < need + 256 * MB) {
                     val msg = "Not enough storage to unpack ${f.name}: it needs ${need / MB} MB, only ${free / MB} MB are free."
-                    Log.w(TAG, "asset packs: $msg")
+                    GLog.w(TAG, "asset packs: $msg")
                     return msg
                 }
                 try { extractSplit(f, dir) }
                 catch (t: Throwable) {
                     val msg = "Unpacking ${f.name} failed (${t.javaClass.simpleName}: ${t.message}), ${root.usableSpace / MB} MB free."
-                    Log.w(TAG, "asset packs: $msg")
+                    GLog.w(TAG, "asset packs: $msg")
                     return msg
                 }
                 shrink(f, root)
             }
             dir.mkdirs()
             marker.writeText(System.currentTimeMillis().toString())
-            Log.i(TAG, "asset packs: $n unpacked at import")
+            GLog.i(TAG, "asset packs: $n unpacked at import")
         }
         return null
     }
@@ -345,12 +345,12 @@ object GuestAssetPacks {
     fun extractAll(root: File) {
         val packs = LinkedHashMap<String, MutableList<File>>()
         for (f in Util.guestSplits(root)) packs.getOrPut(canonicalName(f)) { ArrayList() }.add(f)
-        Log.i(TAG, "asset packs: unpacking all before launch: " + packs.keys)
+        GLog.i(TAG, "asset packs: unpacking all before launch: " + packs.keys)
         for ((n, fs) in packs) {
             val dir = ensureExtracted(n, root, fs)
             if (dir != null) for (f in fs) shrink(f, root)
         }
-        Log.i(TAG, "asset packs: all packs unpacked")
+        GLog.i(TAG, "asset packs: all packs unpacked")
     }
 
     // Once a pack's files are unpacked, the split APK holding the same bytes is replaced by a tiny
@@ -391,9 +391,9 @@ object GuestAssetPacks {
             f.delete()
             tmp.renameTo(f)
             f.setReadOnly()
-            Log.i(TAG, "asset packs: freed ${(size - f.length()) / 1024 / 1024} MB by replacing ${f.name} (already unpacked)")
+            GLog.i(TAG, "asset packs: freed ${(size - f.length()) / 1024 / 1024} MB by replacing ${f.name} (already unpacked)")
         } catch (t: Throwable) {
-            Log.w(TAG, "asset packs: shrink ${f.name} failed: $t")
+            GLog.w(TAG, "asset packs: shrink ${f.name} failed: $t")
         }
     }
 
@@ -403,21 +403,21 @@ object GuestAssetPacks {
         val dir = File(root, "packs/" + name.substringBefore('-'))
         val marker = File(dir, ".las_extracted")
         if (marker.exists()) return dir
-        Log.i(TAG, "asset packs: extracting $name (${splits.size} split(s)) -> ${dir.path}")
+        GLog.i(TAG, "asset packs: extracting $name (${splits.size} split(s)) -> ${dir.path}")
         var ok = true
         for (f in splits) {
             try {
                 extractSplit(f, dir)
             } catch (t: Throwable) {
-                Log.w(TAG, "asset packs: extract ${f.name} failed: $t (free space ${root.usableSpace / 1048576} MB)")
+                GLog.w(TAG, "asset packs: extract ${f.name} failed: $t (free space ${root.usableSpace / 1048576} MB)")
                 ok = false
             }
         }
         if (ok) {
             marker.writeText(System.currentTimeMillis().toString())
-            Log.i(TAG, "asset packs: extracted $name to ${dir.path}")
+            GLog.i(TAG, "asset packs: extracted $name to ${dir.path}")
         } else {
-            Log.w(TAG, "asset packs: extraction of $name incomplete")
+            GLog.w(TAG, "asset packs: extraction of $name incomplete")
         }
         return if (ok) dir else null
     }
@@ -438,7 +438,7 @@ object GuestAssetPacks {
         val cands = c.declaredMethods.filter {
             Modifier.isStatic(it.modifiers) && c.isAssignableFrom(it.returnType)
         }
-        Log.i(TAG, "asset packs: location factories: " + cands.joinToString("; ") { sig(it) })
+        GLog.i(TAG, "asset packs: location factories: " + cands.joinToString("; ") { sig(it) })
         val fileFactory = cands.firstOrNull { it.parameterTypes.getOrNull(0) == File::class.java }
         val uriFactory = cands.firstOrNull { it.parameterTypes.getOrNull(0) == Uri::class.java }
         return try {
@@ -453,7 +453,7 @@ object GuestAssetPacks {
                             else -> null
                         }
                     }.toTypedArray()
-                    Log.i(TAG, "asset packs: location $name -> File(${folder.path}) flags=(false,true)")
+                    GLog.i(TAG, "asset packs: location $name -> File(${folder.path}) flags=(false,true)")
                     fileFactory.invoke(null, *args)
                 }
                 uriFactory != null -> {
@@ -466,7 +466,7 @@ object GuestAssetPacks {
                             else -> null
                         }
                     }.toTypedArray()
-                    Log.i(TAG, "asset packs: location $name -> Uri(${folder.toURI()}) flags=(false,true)")
+                    GLog.i(TAG, "asset packs: location $name -> Uri(${folder.toURI()}) flags=(false,true)")
                     uriFactory.invoke(null, *args)
                 }
                 else -> {
@@ -474,7 +474,7 @@ object GuestAssetPacks {
                     val impl = findStatesImpl(ld, c)
                     val ctor = impl?.declaredConstructors?.firstOrNull { k -> k.parameterTypes.any { it == String::class.java } }
                     if (ctor == null) {
-                        Log.w(TAG, "asset packs: no way to build AssetPackLocation for $name; subclass=" + (impl?.name ?: "none") +
+                        GLog.w(TAG, "asset packs: no way to build AssetPackLocation for $name; subclass=" + (impl?.name ?: "none") +
                             " ctors=" + (impl?.declaredConstructors?.joinToString("; ") { k -> k.parameterTypes.joinToString(",") { it.simpleName } } ?: "-"))
                         null
                     } else {
@@ -488,13 +488,13 @@ object GuestAssetPacks {
                                 else -> null
                             }
                         }.toTypedArray()
-                        Log.i(TAG, "asset packs: location $name -> ${impl.name}(${folder.path}) storage=0")
+                        GLog.i(TAG, "asset packs: location $name -> ${impl.name}(${folder.path}) storage=0")
                         ctor.newInstance(*args)
                     }
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "asset packs: build location for $name failed: $t")
+            GLog.w(TAG, "asset packs: build location for $name failed: $t")
             null
         }
     }

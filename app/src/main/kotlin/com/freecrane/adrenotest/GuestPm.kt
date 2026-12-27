@@ -27,7 +27,7 @@ object GuestPm {
     fun blocksPlay(intent: android.content.Intent?): Boolean {
         val pkg = intent?.component?.packageName ?: intent?.`package`
         val blocked = (pkg == "com.android.vending" || (isGoogle(pkg, intent?.action) && stubsOn())) && GuestRuntime.current != null
-        if (blocked) Log.i(TAG, "connection to Google services refused (the game sees them as not installed): " + (intent?.action ?: intent?.component))
+        if (blocked) GLog.i(TAG, "connection to Google services refused (the game sees them as not installed): " + (intent?.action ?: intent?.component))
         return blocked
     }
 
@@ -62,9 +62,9 @@ object GuestPm {
             if (cur != null && !Proxy.isProxyClass(cur.javaClass)) {
                 val iface = Class.forName("android.content.pm.IPackageManager")
                 sf.set(null, Proxy.newProxyInstance(iface.classLoader, arrayOf(iface), Hook(cur, g, host.packageManager)))
-                Log.i(TAG, "package manager hook installed for every package manager of this process")
+                GLog.i(TAG, "package manager hook installed for every package manager of this process")
             }
-        } catch (t: Throwable) { Log.w(TAG, "global package manager hook failed: $t") }
+        } catch (t: Throwable) { GLog.w(TAG, "global package manager hook failed: $t") }
         if (cacheCleared) return
         cacheCleared = true                                   // once per process: repeated refreshes are what upsets Android 13's property cache
         try {
@@ -85,9 +85,9 @@ object GuestPm {
             val iface = Class.forName("android.content.pm.IPackageManager")
             val proxy = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface), Hook(orig, g, pm))
             f.set(pm, proxy)
-            Log.i(TAG, "package manager hook installed")
+            GLog.i(TAG, "package manager hook installed")
         } catch (t: Throwable) {
-            Log.w(TAG, "could not hook the package manager: $t")
+            GLog.w(TAG, "could not hook the package manager: $t")
         }
     }
 
@@ -101,7 +101,7 @@ object GuestPm {
                 else -> it?.javaClass?.simpleName ?: "null"
             }
         }
-        Log.i(TAG, "pm ${m.name}($shown) $what")
+        GLog.i(TAG, "pm ${m.name}($shown) $what")
     }
 
     private class Hook(
@@ -133,7 +133,7 @@ object GuestPm {
                     infos[flags] = pi
                     pi
                 } catch (t: Throwable) {
-                    Log.w(TAG, "could not read the game's package info: $t")
+                    GLog.w(TAG, "could not read the game's package info: $t")
                     null
                 }
             }
@@ -187,7 +187,7 @@ object GuestPm {
                         note(m, a, "-> ${cn.className} from the game's APK (meta-data ${ci.metaData?.size() ?: 0})")
                         return ci
                     }
-                } catch (t: Throwable) { Log.w(TAG, "game component lookup failed: $t") }
+                } catch (t: Throwable) { GLog.w(TAG, "game component lookup failed: $t") }
             }
             // Questions about Google's packages: not installed.
             if (a.any { it is String && isGoogle(it) } && stubsOn()) {
@@ -233,7 +233,7 @@ object GuestPm {
                                 note(m, a, "-> installed by com.android.vending")
                                 return ct.newInstance(*v)
                             }
-                        } catch (t: Throwable) { Log.w(TAG, "install source info failed: $t") }
+                        } catch (t: Throwable) { GLog.w(TAG, "install source info failed: $t") }
                     }
                 }
             }

@@ -22,7 +22,7 @@ object PerfLog {
     fun start(ctx: Context, driver: String) {
         synchronized(this) { if (started) return; started = true }
         val app = ctx.applicationContext
-        val t = Thread({ try { run(app, driver) } catch (e: Throwable) { Log.w("GuestHost", "perf: stopped: $e") } }, "perf-log")
+        val t = Thread({ try { run(app, driver) } catch (e: Throwable) { GLog.w("GuestHost", "perf: stopped: $e") } }, "perf-log")
         t.isDaemon = true
         t.start()
     }
@@ -81,7 +81,7 @@ object PerfLog {
         if (!tMax.isNaN()) sb.append(", hottest sensor ${"%.0f".format(us, tMax)} C")
         if (charging) sb.append("; CHARGER CONNECTED, power numbers are not reliable")
         if (!haveCounter) sb.append("; no frame counter")
-        Log.i("GuestHost", sb.toString())
+        GLog.i("GuestHost", sb.toString())
     }
 
     private fun readTemp(f: File): Float = try {

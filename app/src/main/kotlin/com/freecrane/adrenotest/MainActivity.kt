@@ -369,7 +369,7 @@ class MainActivity : Activity() {
 
     // Used by the build script: adb shell am start -n <app>/.MainActivity --es launch <pkg>
     private fun autoLaunch(pkg: String) {
-        Log.i("GuestHost", "auto launch requested: $pkg")
+        GLog.i("GuestHost", "auto launch requested: $pkg")
         val dir = File(filesDir, "guests/$pkg")
         if (!File(dir, "base.apk").exists()) {
             outView.text = "Auto launch: game not imported: $pkg"
@@ -1894,7 +1894,7 @@ class MainActivity : Activity() {
 
     private fun addDiagnostics(box: LinearLayout, pkg: String?) {
         group(box, "Logging") { g ->
-            choices(g, "Level", "Light records almost nothing and costs the least. Normal keeps a guest log with errors and what each feature did. Detailed adds deep tracing, for when a bug report asks for it. Applies the next time the game starts.",
+            choices(g, "Level", "Light writes no log of its own, only errors, and costs the least. Normal keeps a guest log with errors and what each feature did. Detailed adds deep tracing, for when a bug report asks for it. Applies the next time the game starts.",
                 Tweaks.logLevels, Tweaks.logLevel(this)) { Tweaks.setLogLevel(this, it) }
             if (pkg != null) command(g, "Guest log", "Copies this game's last log: send it when something is wrong") { GuestLog.copy(this, outView, pkg) }
         }

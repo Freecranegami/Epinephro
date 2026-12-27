@@ -78,7 +78,7 @@ object Drivers {
             if (read(dest, id) != null) old.deleteRecursively()                  // the same driver was imported by hand
             else { dest.deleteRecursively(); if (!old.renameTo(dest)) return }
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OLD, id).commit()
-        } catch (t: Throwable) { Log.w("GuestHost", "could not keep the earlier driver: $t") }
+        } catch (t: Throwable) { GLog.w("GuestHost", "could not keep the earlier driver: $t") }
     }
 
     // the driver used while none is chosen
@@ -108,14 +108,14 @@ object Drivers {
         var d: Info? = null
         if (id.isNotEmpty() && id != SYSTEM_ID) {
             d = read(File(root(ctx), id), id)
-            if (d == null) Log.w("GuestHost", "driver in use: chosen driver '$id' is missing, falling back to the default")
+            if (d == null) GLog.w("GuestHost", "driver in use: chosen driver '$id' is missing, falling back to the default")
         }
         if (d == null && id != SYSTEM_ID) {
             val def = defaultId(ctx)
             if (def != SYSTEM_ID) d = read(File(root(ctx), def), def)
         }
         val use = d ?: system()
-        Log.i("GuestHost", "driver in use: ${use.label}")
+        GLog.i("GuestHost", "driver in use: ${use.label}")
         return use
     }
 

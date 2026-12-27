@@ -29,7 +29,7 @@ object AppReport {
     // A note of what the app was about to do: the last one before a crash or a kill says where it stopped.
     @Synchronized
     fun step(c: Context, what: String) {
-        Log.i(TAG, "app step: $what")
+        GLog.i(TAG, "app step: $what")
         try {
             val f = stepFile(c)
             val old = if (f.exists()) f.readLines().takeLast(39) else emptyList()
@@ -62,7 +62,7 @@ object AppReport {
 
         if (!GuestLog.ensureFolder()) false else { File(GuestLog.logDir(), "latestappcrash.txt").writeText(s.toString()); true }
     } catch (t: Throwable) {
-        Log.w(TAG, "app report: $t")
+        GLog.w(TAG, "app report: $t")
         false
     }
 

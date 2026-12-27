@@ -48,7 +48,7 @@ object Overrides {
                 dst.delete()
                 if (!tmp.renameTo(dst)) { tmp.copyTo(dst, true); tmp.delete() }
                 ok++
-            } catch (t: Throwable) { bad.add(raw); Log.w(TAG, "overrides: import of $raw failed", t) }
+            } catch (t: Throwable) { bad.add(raw); GLog.w(TAG, "overrides: import of $raw failed", t) }
         }
         return buildString {
             append(if (ok == 1) "Imported 1 file." else "Imported $ok files.")
@@ -100,9 +100,9 @@ object Overrides {
                 moveFile(bak, target)
                 n++
                 it.remove()
-                Log.i(TAG, "overrides: original put back: ${e.rel}")
+                GLog.i(TAG, "overrides: original put back: ${e.rel}")
             } catch (t: Throwable) {
-                Log.w(TAG, "overrides: couldn't put back ${e.rel}", t)
+                GLog.w(TAG, "overrides: couldn't put back ${e.rel}", t)
             } finally {
                 if (dirWasRo) par?.setWritable(false)
             }
@@ -135,13 +135,13 @@ object Overrides {
             synchronized(this) {
                 val es = load(ctx, pkg)
                 if (!enabled(ctx, pkg)) {
-                    if (es.isNotEmpty()) { val n = restoreEntries(ctx, pkg, es) { true }; save(ctx, pkg, es); Log.i(TAG, "overrides: off, $n original(s) put back") }
+                    if (es.isNotEmpty()) { val n = restoreEntries(ctx, pkg, es) { true }; save(ctx, pkg, es); GLog.i(TAG, "overrides: off, $n original(s) put back") }
                     return
                 }
                 val ovr = list(ctx, pkg)
                 val byName = ovr.associateBy { it.name }
                 restoreEntries(ctx, pkg, es) { it.name !in byName }       // files that left the list
-                if (ovr.isEmpty()) { save(ctx, pkg, es); Log.i(TAG, "overrides: on, but no files imported"); return }
+                if (ovr.isEmpty()) { save(ctx, pkg, es); GLog.i(TAG, "overrides: on, but no files imported"); return }
                 val byRel = HashMap<String, Entry>(); for (e in es) byRel[e.rel] = e
                 val roots = listOf(File(ctx.filesDir, "guests/$pkg"), File(ctx.filesDir, "guestdata/$pkg"))
                 val found = HashSet<String>(); var replaced = 0; var current = 0; var failed = 0
@@ -172,9 +172,9 @@ object Overrides {
                         if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
                         f.setLastModified(o.lastModified())
                         replaced++
-                        Log.i(TAG, "overrides: replaced $rel (original kept)")
+                        GLog.i(TAG, "overrides: replaced $rel (original kept)")
                     } catch (t: Throwable) {
-                        failed++; Log.w(TAG, "overrides: couldn't replace ${f.path}", t)
+                        failed++; GLog.w(TAG, "overrides: couldn't replace ${f.path}", t)
                         val a = added; val b = bakFile
                         if (a != null && b != null && b.exists()) {          // undo: the original goes straight back
                             try { f.delete(); moveFile(b, f); es.remove(a); byRel.remove(rel); save(ctx, pkg, es) } catch (u: Throwable) { }
@@ -185,8 +185,8 @@ object Overrides {
                 }
                 for (r in roots) if (r.isDirectory) walk(r)
                 val missing = byName.keys.filter { it !in found }
-                Log.i(TAG, "overrides: $replaced replaced, $current already current, $failed failed" + if (missing.isNotEmpty()) "; not found in the game's folders: ${missing.joinToString(", ")}" else "")
+                GLog.i(TAG, "overrides: $replaced replaced, $current already current, $failed failed" + if (missing.isNotEmpty()) "; not found in the game's folders: ${missing.joinToString(", ")}" else "")
             }
-        } catch (t: Throwable) { Log.w(TAG, "overrides: failed", t) }
+        } catch (t: Throwable) { GLog.w(TAG, "overrides: failed", t) }
     }
 }

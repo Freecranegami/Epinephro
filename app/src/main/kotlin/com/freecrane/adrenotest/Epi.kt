@@ -268,7 +268,7 @@ object Epi {
             val n = if (custom != null) lutTile(ctx) else 32
             File(r, "Shaders/LUT.fx").writeText("#define fLUT_TileSizeXY $n\n#define fLUT_TileAmount $n\n" + fx)
             cache.remove("LUT")
-        } catch (t: Throwable) { Log.w("GuestHost", "epishaders: LUT setup failed: $t") }
+        } catch (t: Throwable) { GLog.w("GuestHost", "epishaders: LUT setup failed: $t") }
     }
 
     // The settings of one effect, for the UI. Compiles the effect with ReShade's compiler (a few hundred ms the first time).
@@ -286,7 +286,7 @@ object Epi {
         val r = try {
             if (!loaded) { System.loadLibrary("epifx"); loaded = true }
             val j = JSONObject(describe(ensure(ctx).path, "$id.fx"))
-            if (!j.optBoolean("ok")) { Log.w("GuestHost", "epishaders: $id: ${j.optString("log")}"); null }
+            if (!j.optBoolean("ok")) { GLog.w("GuestHost", "epishaders: $id: ${j.optString("log")}"); null }
             else {
                 val a = j.getJSONArray("uniforms")
                 (0 until a.length()).map { i ->
@@ -299,7 +299,7 @@ object Epi {
                         items, DoubleArray(d.length()) { d.getDouble(it) })
                 }
             }
-        } catch (t: Throwable) { Log.w("GuestHost", "epishaders: describe $id failed: $t"); null }
+        } catch (t: Throwable) { GLog.w("GuestHost", "epishaders: describe $id failed: $t"); null }
         cache[id] = r
         return r
     }
@@ -314,7 +314,7 @@ object Epi {
             val r = ensure(ctx)
             if (enabled.any { it.id == "LUT" }) {
                 prepareLut(ctx)
-                Log.i("GuestHost", "epishaders: LUT picture " + (lutFile(ctx)?.let { "imported (${lutTile(ctx)} tiles)" } ?: "bundled"))
+                GLog.i("GuestHost", "epishaders: LUT picture " + (lutFile(ctx)?.let { "imported (${lutTile(ctx)} tiles)" } ?: "bundled"))
             }
             val pre = File(ctx.filesDir, "epishaders_preset_" + (Prefs.scope ?: "default").replace(Regex("[^A-Za-z0-9_.]"), "_") + ".txt")
             val sb = StringBuilder()
@@ -333,9 +333,9 @@ object Epi {
             Os.setenv("LAS_EPI_ROOT", r.path, true)
             Os.setenv("LAS_EPI_PRESET", pre.path, true)
             Os.setenv("LAS_EPI_PRE", if (beforeUpscale(ctx)) "1" else "0", true)
-            Log.i("GuestHost", "epishaders: on, ${enabled.joinToString { it.id }}")
+            GLog.i("GuestHost", "epishaders: on, ${enabled.joinToString { it.id }}")
         } catch (t: Throwable) {
-            Log.w("GuestHost", "epishaders: setup failed: $t")
+            GLog.w("GuestHost", "epishaders: setup failed: $t")
             try { Os.setenv("LAS_EPI", "0", true) } catch (_: Throwable) { }
         }
     }

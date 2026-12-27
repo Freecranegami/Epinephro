@@ -38,7 +38,7 @@ class HostApp : Application() {
             val g = GuestRuntime.current
             if (g != null && inGuestProcess()) GuestPm.install(pm, g)
         } catch (t: Throwable) {
-            Log.w("GuestHost", "host package manager hook failed: $t")
+            GLog.w("GuestHost", "host package manager hook failed: $t")
         }
         return pm
     }
@@ -56,7 +56,7 @@ class HostApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (inGuestProcess()) { Log.i("GuestHost", "lifecycle: onTrimMemory level=$level"); try { GuestRuntime.current?.app?.onTrimMemory(level) } catch (t: Throwable) { } }
+        if (inGuestProcess()) { GLog.i("GuestHost", "lifecycle: onTrimMemory level=$level"); try { GuestRuntime.current?.app?.onTrimMemory(level) } catch (t: Throwable) { } }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -66,7 +66,7 @@ class HostApp : Application() {
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (inGuestProcess()) { Log.i("GuestHost", "lifecycle: onLowMemory"); try { GuestRuntime.current?.app?.onLowMemory() } catch (t: Throwable) { } }
+        if (inGuestProcess()) { GLog.i("GuestHost", "lifecycle: onLowMemory"); try { GuestRuntime.current?.app?.onLowMemory() } catch (t: Throwable) { } }
     }
 
     override fun onCreate() {
@@ -78,13 +78,8 @@ class HostApp : Application() {
             Thread { AppReport.write(this) }.also { it.isDaemon = true; it.priority = Thread.MIN_PRIORITY }.start()
         }
         if (inGuestProcess()) {
-            if (!Tweaks.light(this)) {
-                GuestLogFile.start(this)   // light mode: no log capture to a file
-                // the newest log is also kept on the phone's storage (Epinephro/logs/latestguestlog.txt): 30 s after the start, then every 2 minutes
-                Thread {
-                    try { Thread.sleep(30_000); while (true) { GuestLog.saveLatest(this, false); Thread.sleep(120_000) } } catch (t: Throwable) { }
-                }.also { it.isDaemon = true; it.name = "las-logsave"; it.priority = Thread.MIN_PRIORITY }.start()
-            }
+            GuestLogFile.processStarted()
+            GLog.quiet = Tweaks.light(this)   // until the game's own level is known
             HiddenApi.exemptAll()
             MainGuard.install()
             // this app targets API 28: sharing a file:// URI would kill the game with FileUriExposedException. A real install of an old game would not.
@@ -113,19 +108,19 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
             activity.window.decorView.postDelayed({ Tweaks.applyWindow(activity) }, 1500)
         }
         if (activity.javaClass.classLoader is GuestLoader) {
-            Log.i("GuestHost", "game activity created: " + activity.javaClass.name)
+            GLog.i("GuestHost", "game activity created: " + activity.javaClass.name)
             Tweaks.applyWindow(activity)
             if (Tweaks.detailed(activity)) GuestInspect.dump(activity, true)
             activity.window.decorView.post {
                 val v = activity.window.decorView
-                Log.i("GuestHost", "resolution: game window is ${v.width}x${v.height}")
+                GLog.i("GuestHost", "resolution: game window is ${v.width}x${v.height}")
             }
             activity.window.decorView.postDelayed({ Tweaks.applyWindow(activity) }, 1500)
         }
     }
 
     // Lifecycle events are logged so a black screen can be matched against pauses and surface loss.
-    private fun life(what: String, a: Activity) { if (a.javaClass.classLoader is GuestLoader) Log.i("GuestHost", "lifecycle: $what ${a.javaClass.simpleName}") }
+    private fun life(what: String, a: Activity) { if (a.javaClass.classLoader is GuestLoader) GLog.i("GuestHost", "lifecycle: $what ${a.javaClass.simpleName}") }
     override fun onActivityStarted(activity: Activity) = life("started", activity)
     override fun onActivityResumed(activity: Activity) {
         life("resumed", activity)
@@ -137,16 +132,16 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
         watched.add(activity)
         try {
             activity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener { has ->
-                Log.i("GuestHost", "lifecycle: window focus=$has")
+                GLog.i("GuestHost", "lifecycle: window focus=$has")
                 if (has) Tweaks.applyWindow(activity)   // games set their own cut-out mode late; ours has to be the last word
             }
             activity.registerComponentCallbacks(object : android.content.ComponentCallbacks {
                 override fun onConfigurationChanged(c: android.content.res.Configuration) {
-                    Log.i("GuestHost", "lifecycle: config changed: orientation=${c.orientation} ${c.screenWidthDp}x${c.screenHeightDp}dp density=${c.densityDpi} night=${c.uiMode and 0x30}")
+                    GLog.i("GuestHost", "lifecycle: config changed: orientation=${c.orientation} ${c.screenWidthDp}x${c.screenHeightDp}dp density=${c.densityDpi} night=${c.uiMode and 0x30}")
                 }
                 override fun onLowMemory() {}
             })
-        } catch (t: Throwable) { Log.w("GuestHost", "focus watch failed: $t") }
+        } catch (t: Throwable) { GLog.w("GuestHost", "focus watch failed: $t") }
     }
     override fun onActivityPaused(activity: Activity) {
         PerfOverlay.detach(activity); life("PAUSED", activity)
@@ -168,10 +163,21 @@ object GuestLogFile {
     private const val MAX = 4_000_000L
     fun file(ctx: android.content.Context) = File(ctx.filesDir, "guest-log.txt")
 
+    private var since = ""
+    private var started = false
+
+    fun processStarted() { since = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date()) }
+
+    // Not called at the Light level. The log is asked for from the start of the process, so the launch lines are in it.
+    @Synchronized
     fun start(ctx: android.content.Context) {
-        // Starting logcat takes a moment; the game's launch lines are written in that time. Ask for
-        // everything from this moment on, not from whenever logcat happens to be ready.
-        val since = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+        if (started) return
+        started = true
+        if (since.isEmpty()) processStarted()
+        // the newest log is also kept on the phone's storage (Epinephro/logs): 30 s after the start, then every 2 minutes
+        Thread {
+            try { Thread.sleep(30_000); while (true) { GuestLog.saveLatest(ctx, false); Thread.sleep(120_000) } } catch (t: Throwable) { }
+        }.also { it.isDaemon = true; it.name = "las-logsave"; it.priority = Thread.MIN_PRIORITY }.start()
         Thread {
             try {
                 val f = file(ctx)
@@ -187,7 +193,7 @@ object GuestLogFile {
                     }
                 }
             } catch (t: Throwable) {
-                Log.w("GuestHost", "log capture failed: $t")
+                GLog.w("GuestHost", "log capture failed: $t")
             }
         }.also { it.isDaemon = true; it.name = "las-logfile" }.start()
     }
@@ -211,20 +217,20 @@ object FocusGuard {
 
     fun install(a: Activity) {
         try {
-            if (!enabled(a.applicationContext ?: a)) { Log.i("GuestHost", "focus guard: off"); return }
+            if (!enabled(a.applicationContext ?: a)) { GLog.i("GuestHost", "focus guard: off"); return }
             val w = a.window
             val d = w.callback ?: return
             if (d is Guard) return
             w.callback = Guard(d)
-            Log.i("GuestHost", "focus guard: on (focus loss is not passed to the game)")
-        } catch (t: Throwable) { Log.w("GuestHost", "focus guard failed: $t") }
+            GLog.i("GuestHost", "focus guard: on (focus loss is not passed to the game)")
+        } catch (t: Throwable) { GLog.w("GuestHost", "focus guard failed: $t") }
     }
 
     private class Guard(private val d: android.view.Window.Callback) : android.view.Window.Callback by d {
         private var swallowed = 0
         override fun onWindowFocusChanged(hasFocus: Boolean) {
             if (!hasFocus) {
-                if (swallowed++ < 6) Log.i("GuestHost", "focus guard: focus loss not passed to the game")
+                if (swallowed++ < 6) GLog.i("GuestHost", "focus guard: focus loss not passed to the game")
                 return
             }
             d.onWindowFocusChanged(true)

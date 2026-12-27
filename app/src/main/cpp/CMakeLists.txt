@@ -4,6 +4,9 @@ project(probe C CXX)
 # The app ships as the Gradle "debug" variant, for which CMake would otherwise build all native code unoptimised.
 # Set before the subdirectories so that they get it too.
 add_compile_options(-O2)
+# no messages at the Light diagnostics level
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -include \"${CMAKE_CURRENT_SOURCE_DIR}/quiet.h\"")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include \"${CMAKE_CURRENT_SOURCE_DIR}/quiet.h\"")
 
 add_subdirectory(libadrenotools)
 

@@ -124,7 +124,7 @@ object RecAudio {
             mx.stop()
             return true
         } catch (t: Throwable) {
-            Log.w(TAG, "recorder: couldn't join video and sound: $t")
+            GLog.w(TAG, "recorder: couldn't join video and sound: $t")
             try { mx?.release() } catch (_: Throwable) { }
             out.delete()
             return false
@@ -165,7 +165,7 @@ class RecAudioService : Service() {
         val n = b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Recorder sound").setContentText("Ready to record the game's sound").setOngoing(true).setShowWhen(false).build()
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(ID, n)
-        } catch (t: Throwable) { Log.w(TAG, "recorder sound: no foreground: $t") }
+        } catch (t: Throwable) { GLog.w(TAG, "recorder sound: no foreground: $t") }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -177,11 +177,11 @@ class RecAudioService : Service() {
                     @Suppress("DEPRECATION") val data = intent.getParcelableExtra<Intent>("data")
                     val p = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data!!)
                     p.registerCallback(object : MediaProjection.Callback() {
-                        override fun onStop() { Log.i(TAG, "recorder sound: the permission ended"); projection = null; ready = false; finishCapture(); stopSelf() }
+                        override fun onStop() { GLog.i(TAG, "recorder sound: the permission ended"); projection = null; ready = false; finishCapture(); stopSelf() }
                     }, ui)
                     projection = p; ready = true
-                    Log.i(TAG, "recorder sound: permission granted")
-                } catch (t: Throwable) { Log.w(TAG, "recorder sound: projection failed: $t"); ready = false; stopSelf() }
+                    GLog.i(TAG, "recorder sound: permission granted")
+                } catch (t: Throwable) { GLog.w(TAG, "recorder sound: projection failed: $t"); ready = false; stopSelf() }
             }
             BEGIN -> begin()
             END -> finishCapture()
@@ -217,7 +217,7 @@ class RecAudioService : Service() {
             thread = th
             th.start()
         } catch (t: Throwable) {
-            Log.w(TAG, "recorder sound: couldn't start: $t")
+            GLog.w(TAG, "recorder sound: couldn't start: $t")
             state("error: ${t.message ?: t}")
         }
     }
@@ -243,10 +243,10 @@ class RecAudioService : Service() {
             val startUs = System.nanoTime() / 1000          // CLOCK_MONOTONIC, the clock the video frames carry
             RecAudio.f(this, "a.start").writeText(startUs.toString())
             state("started")
-            Log.i(TAG, "recorder sound: capturing")
+            GLog.i(TAG, "recorder sound: capturing")
             while (!stopFlag) {
                 val n = rec.read(pcm, 0, pcm.size)
-                if (n < 0) { Log.w(TAG, "recorder sound: read error $n"); break }
+                if (n < 0) { GLog.w(TAG, "recorder sound: read error $n"); break }
                 if (n == 0) continue
                 var off = 0
                 while (off < n) {
@@ -271,9 +271,9 @@ class RecAudioService : Service() {
             while (!drain(20000) && guard++ < 200) { }
             if (muxStarted) mx.stop()
             state("done")
-            Log.i(TAG, "recorder sound: $wrote sound samples written")
+            GLog.i(TAG, "recorder sound: $wrote sound samples written")
         } catch (t: Throwable) {
-            Log.w(TAG, "recorder sound: capture failed: $t")
+            GLog.w(TAG, "recorder sound: capture failed: $t")
             state("error: ${t.message ?: t}")
         } finally {
             try { rec.release() } catch (_: Throwable) { }
@@ -311,7 +311,7 @@ class RecAudioActivity : Activity() {
         else capture()
     }
     private fun capture() {
-        try { startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), REQ_CAP) } catch (t: Throwable) { Log.w("GuestHost", "recorder sound: no prompt: $t"); go() }
+        try { startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), REQ_CAP) } catch (t: Throwable) { GLog.w("GuestHost", "recorder sound: no prompt: $t"); go() }
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (requestCode == REQ_MIC && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) capture() else go()
@@ -320,7 +320,7 @@ class RecAudioActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_CAP && resultCode == RESULT_OK && data != null) {
-            try { startForegroundService(Intent(this, RecAudioService::class.java).setAction(RecAudioService.PROJECT).putExtra("code", resultCode).putExtra("data", data)) } catch (t: Throwable) { Log.w("GuestHost", "recorder sound: $t") }
+            try { startForegroundService(Intent(this, RecAudioService::class.java).setAction(RecAudioService.PROJECT).putExtra("code", resultCode).putExtra("data", data)) } catch (t: Throwable) { GLog.w("GuestHost", "recorder sound: $t") }
             Handler(Looper.getMainLooper()).postDelayed({ send() }, 900)     // the service needs a moment to hold the permission
             finishAndRemoveTask()
         } else go()

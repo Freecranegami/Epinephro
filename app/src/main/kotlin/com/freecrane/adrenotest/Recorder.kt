@@ -73,8 +73,8 @@ object Recorder {
             ctl!!.putInt(0, 0x52454331)
             android.system.Os.setenv("LAS_REC", "1", true)
             android.system.Os.setenv("LAS_REC_CTL", f.path, true)
-            Log.i(TAG, "recorder: switched on for this game (the controls are in a notification)")
-        } catch (t: Throwable) { Log.w(TAG, "recorder: couldn't prepare: $t") }
+            GLog.i(TAG, "recorder: switched on for this game (the controls are in a notification)")
+        } catch (t: Throwable) { GLog.w(TAG, "recorder: couldn't prepare: $t") }
     }
 
     // ---- state ----
@@ -113,7 +113,7 @@ object Recorder {
                 registered = true
             }
             notifyState()
-        } catch (t: Throwable) { Log.w(TAG, "recorder: no notification: $t") }
+        } catch (t: Throwable) { GLog.w(TAG, "recorder: no notification: $t") }
     }
 
     // The game was closed: finish the file and take the notification away.
@@ -153,7 +153,7 @@ object Recorder {
                 .addAction(Notification.Action.Builder(Icon.createWithResource(app, android.R.drawable.ic_media_play), "Start recording", startPi()).build())
         }
         nm.notify(NOTE_ID, b.build())
-        if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) Log.w(TAG, "recorder: Android has notifications turned off for this app, so its controls can't be seen")
+        if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) GLog.w(TAG, "recorder: Android has notifications turned off for this app, so its controls can't be seen")
     }
 
     private fun postStarting() {
@@ -163,20 +163,20 @@ object Recorder {
             b.setSmallIcon(android.R.drawable.ic_menu_camera).setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
                 .setContentTitle("Starting to record $gameName").setContentText("Close this panel so the game keeps drawing.")
             app.getSystemService(NotificationManager::class.java).notify(NOTE_ID, b.build())
-        } catch (t: Throwable) { Log.w(TAG, "recorder: notification: $t") }
+        } catch (t: Throwable) { GLog.w(TAG, "recorder: notification: $t") }
     }
 
     // ---- start / stop ----
     fun start() {
         if (recording || busy) return
         busy = true
-        Thread { try { startNow() } catch (t: Throwable) { Log.w(TAG, "recorder: couldn't start", t); fail("couldn't start: ${t.message ?: t}") } finally { busy = false } }.start()
+        Thread { try { startNow() } catch (t: Throwable) { GLog.w(TAG, "recorder: couldn't start", t); fail("couldn't start: ${t.message ?: t}") } finally { busy = false } }.start()
     }
 
     fun stop() {
         if (!recording || busy) return
         busy = true
-        Thread { try { stopNow() } catch (t: Throwable) { Log.w(TAG, "recorder: couldn't stop cleanly", t) } finally { busy = false } }.start()
+        Thread { try { stopNow() } catch (t: Throwable) { GLog.w(TAG, "recorder: couldn't stop cleanly", t) } finally { busy = false } }.start()
     }
 
     private fun fail(why: String) {
@@ -259,7 +259,7 @@ object Recorder {
                 val k = MediaCodec.createByCodecName(info.name)
                 k.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 cdc = k; break
-            } catch (t: Throwable) { lastErr = t; Log.w(TAG, "recorder: encoder settings refused ($t), trying plainer ones") }
+            } catch (t: Throwable) { lastErr = t; GLog.w(TAG, "recorder: encoder settings refused ($t), trying plainer ones") }
         }
         if (cdc == null) { fail("the encoder refused every setting (${lastErr?.message})"); return }
         codec = cdc
@@ -275,13 +275,13 @@ object Recorder {
         withSound = false; videoBaseUs = -1L
         if (RecAudio.enabled(app)) {
             val why = RecAudio.begin(app)
-            if (why == null) withSound = true else { soundNote = "no sound ($why)"; Log.w(TAG, "recorder: recording without sound: $why") }
+            if (why == null) withSound = true else { soundNote = "no sound ($why)"; GLog.w(TAG, "recorder: recording without sound: $why") }
         }
         // tell the layer (it starts at the game's next frame)
         c.putLong(8, window); c.putInt(16, w); c.putInt(20, h); c.putInt(24, fps)
         c.putInt(32, 0)
         c.putInt(4, 1)
-        Log.i(TAG, "recorder: asked the layer to record ${w}x$h at $fps fps, ${br / 1000} kbit/s, ${info.name} ($mime)")
+        GLog.i(TAG, "recorder: asked the layer to record ${w}x$h at $fps fps, ${br / 1000} kbit/s, ${info.name} ($mime)")
         var waited = 0
         // Start is tapped from the notification shade, and some games stop drawing while it is open: wait for the next frame.
         postStarting()
@@ -332,8 +332,8 @@ object Recorder {
                 k.releaseOutputBuffer(i, false)
                 if (bi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
-        } catch (t: Throwable) { Log.w(TAG, "recorder: the encoder loop ended with $t") }
-        Log.i(TAG, "recorder: $n video samples written")
+        } catch (t: Throwable) { GLog.w(TAG, "recorder: the encoder loop ended with $t") }
+        GLog.i(TAG, "recorder: $n video samples written")
     }
 
     private fun stopNow() {
@@ -342,10 +342,10 @@ object Recorder {
         c?.putInt(4, 2)                                   // the layer stops copying at the game's next frame
         var waited = 0
         while (c != null && waited < 1500 && c.getInt(32) == 1) { Thread.sleep(30); waited += 30 }
-        try { codec?.signalEndOfInputStream() } catch (t: Throwable) { Log.w(TAG, "recorder: end of stream: $t") }
+        try { codec?.signalEndOfInputStream() } catch (t: Throwable) { GLog.w(TAG, "recorder: end of stream: $t") }
         try { drain?.join(4000) } catch (_: Throwable) { }
         val had = gotFrames
-        try { muxer?.stop() } catch (t: Throwable) { Log.w(TAG, "recorder: muxer stop: $t") }
+        try { muxer?.stop() } catch (t: Throwable) { GLog.w(TAG, "recorder: muxer stop: $t") }
         try { muxer?.release() } catch (_: Throwable) { }
         try { codec?.stop() } catch (_: Throwable) { }
         try { codec?.release() } catch (_: Throwable) { }
@@ -362,7 +362,7 @@ object Recorder {
                 val st = RecAudio.startUs(app)
                 if (a != null && had && st > 0 && videoBaseUs > 0) {
                     val joined = File(t.parentFile, f.name + ".joining")
-                    Log.i(TAG, "recorder: sound starts ${(st - videoBaseUs) / 1000} ms after the first frame")
+                    GLog.i(TAG, "recorder: sound starts ${(st - videoBaseUs) / 1000} ms after the first frame")
                     if (RecAudio.join(t, a, st - videoBaseUs, joined)) { t.delete(); joined.renameTo(t); sound = true }
                     else soundNote = "no sound (couldn't join it to the video)"
                 } else if (had) soundNote = "no sound (nothing was captured)"
@@ -372,12 +372,12 @@ object Recorder {
             if (had && t.exists() && t.length() > 0 && t.renameTo(f)) {
                 lastMsg = "Saved ${f.name} (${Caches.fmt(f.length())}) in Epinephro/Screenrecords" + (if (sound) " with sound." else if (soundNote.isNotEmpty()) ". $soundNote." else ".")
                 soundNote = ""
-                Log.i(TAG, "recorder: saved ${f.path} (${f.length()} bytes)")
+                GLog.i(TAG, "recorder: saved ${f.path} (${f.length()} bytes)")
                 try { android.media.MediaScannerConnection.scanFile(HostApp.instance, arrayOf(f.path), arrayOf("video/mp4"), null) } catch (_: Throwable) { }
             } else {
                 t.delete()
                 lastMsg = "Nothing was recorded (no frames reached the encoder)."
-                Log.w(TAG, "recorder: no frames, nothing saved")
+                GLog.w(TAG, "recorder: no frames, nothing saved")
             }
         }
         try { notifyState() } catch (_: Throwable) { }

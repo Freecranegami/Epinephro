@@ -52,7 +52,7 @@ object GuestRuntime {
             2, 4, 10, 13 -> GuestProxySensor::class.java               // user, sensor, fullSensor, fullUser
             else -> GuestProxyActivity::class.java                     // landscape kinds, unspecified: as before
         }
-        Log.i(TAG, "proxy for $activity (orientation $o): ${cls.simpleName}")
+        GLog.i(TAG, "proxy for $activity (orientation $o): ${cls.simpleName}")
         return cls
     }
 
@@ -101,14 +101,14 @@ object GuestRuntime {
 
         Prefs.scope = id                  // this game's own settings, with the defaults behind them
         Overrides.apply(app, id)          // "Override files": same-named files in the game's folders are replaced first
-        Log.i(TAG, "settings: ${id} (${Prefs.gameOnly(app, id).all.size} of its own)")
+        GLog.i(TAG, "settings: ${id} (${Prefs.gameOnly(app, id).all.size} of its own)")
         GuestLog.launched(app, id, Tweaks.logLevel(app))
         GuestDownloads.resume(app, id)
         GpuSpoof.apply(app)
         Tweaks.apply(app)
         PerfLog.start(app, try { Drivers.active(app).label } catch (t: Throwable) { "?" })
-        Log.i(TAG, "launch step 2 (real): custom driver")
-        Log.i(TAG, Util.syncAngle(app, root, Tweaks.angle(app)))
+        GLog.i(TAG, "launch step 2 (real): custom driver")
+        GLog.i(TAG, Util.syncAngle(app, root, Tweaks.angle(app)))
         Util.ensureShim(app, libDir)
         // Some games run one of their own libraries as a program (TDKR starts libqemu.so with Runtime.exec): that needs the execute bit,
         // which files unpacked from the APK don't get ("Cannot run program ... error=13, Permission denied").
@@ -117,36 +117,36 @@ object GuestRuntime {
         val status = Native.openCustom(p[0], p[1], p[2], p[3])
         if (status != "custom driver open") throw IllegalStateException(status)
 
-        Log.i(TAG, "launch step 3 (real): class loader and assets")
+        GLog.i(TAG, "launch step 3 (real): class loader and assets")
         val dexPath = Util.guestDexPath(root)
         for (f in dexPath.split(":")) File(f).setReadOnly()
         val dexOut = File(app.codeCacheDir, "guestdex").apply { mkdirs() }
         val nativeLib = mainLibPath(root, libDir)
-        Log.i(TAG, "native library: " + (nativeLib ?: "main (default)"))
+        GLog.i(TAG, "native library: " + (nativeLib ?: "main (default)"))
         val loader = GuestLoader(
             dexPath, dexOut.path, libDir.path, Activity::class.java.classLoader, nativeLib)
         try {
             val sd = File(root, "splits")
             val list = sd.listFiles()?.sortedBy { it.name } ?: emptyList()
-            Log.i(TAG, "splits on disk: " + list.joinToString("; ") { f ->
+            GLog.i(TAG, "splits on disk: " + list.joinToString("; ") { f ->
                 val n = try { java.util.zip.ZipFile(f).use { z ->
                     z.entries().asSequence().count { it.name.startsWith("assets/") } } } catch (t: Throwable) { -1 }
                 "${f.name} ${f.length() / 1024}KB assets=$n"
             })
-        } catch (t: Throwable) { Log.w(TAG, "split listing failed: $t") }
+        } catch (t: Throwable) { GLog.w(TAG, "split listing failed: $t") }
         try { GuestAssetPacks.extractAll(root) }
-        catch (t: Throwable) { Log.w(TAG, "unpacking packs failed: $t") }
+        catch (t: Throwable) { GLog.w(TAG, "unpacking packs failed: $t") }
         GuestAssetPacks.prewarm(loader, root)
         try {
             fun ls(d: File, depth: Int): String = (d.listFiles()?.sortedBy { it.name } ?: emptyList()).joinToString(", ") {
                 if (it.isDirectory) it.name + "/[" + (if (depth > 0) ls(it, depth - 1) else "...") + "]" else it.name + " " + it.length() / 1048576 + " MB"
             }.ifEmpty { "empty" }
-            Log.i(TAG, "obb folder (imported): " + ls(File(root, "obb"), 2))
-            Log.i(TAG, "obb folder (ext/obb): " + ls(File(root, "ext/obb"), 2))
-        } catch (t: Throwable) { Log.w(TAG, "obb listing failed: $t") }
-        try { Native.installFileHooks(pkg, File(root, "ext").path) } catch (t: Throwable) { Log.w(TAG, "file hooks failed: $t") }
-        try { Log.i(TAG, Native.installFindClassHook(loader)) }
-        catch (t: Throwable) { Log.w(TAG, "FindClass hook failed: $t") }
+            GLog.i(TAG, "obb folder (imported): " + ls(File(root, "obb"), 2))
+            GLog.i(TAG, "obb folder (ext/obb): " + ls(File(root, "ext/obb"), 2))
+        } catch (t: Throwable) { GLog.w(TAG, "obb listing failed: $t") }
+        try { Native.installFileHooks(pkg, File(root, "ext").path) } catch (t: Throwable) { GLog.w(TAG, "file hooks failed: $t") }
+        try { GLog.i(TAG, Native.installFindClassHook(loader)) }
+        catch (t: Throwable) { GLog.w(TAG, "FindClass hook failed: $t") }
         // Build 58: no more thread snapshots. They signal every game thread, which interrupts the
         // game's own semaphore waits (that crashed its read worker and probably wedged its task system).
 
@@ -171,13 +171,13 @@ object GuestRuntime {
             val f = ApplicationInfo::class.java.getDeclaredField("splitNames")
             f.isAccessible = true
             f.set(ai, names)
-        } catch (t: Throwable) { Log.w(TAG, "could not set the split names: $t") }
-        Log.i(TAG, "split names: " + names.joinToString(","))
+        } catch (t: Throwable) { GLog.w(TAG, "could not set the split names: $t") }
+        GLog.i(TAG, "split names: " + names.joinToString(","))
         ai.nativeLibraryDir = libDir.path
         ai.dataDir = File(app.filesDir, "guestdata/$id").apply { mkdirs() }.path
         val res = pm.getResourcesForApplication(ai)
         try {
-            Log.i(TAG, "assets seen by the game: " +
+            GLog.i(TAG, "assets seen by the game: " +
                 (res.assets.list("")?.sorted()?.joinToString(",") ?: "none"))
             for (f in Util.guestSplits(root)) {
                 java.util.zip.ZipFile(f).use { z ->
@@ -188,15 +188,15 @@ object GuestRuntime {
                             res.assets.open(rel, android.content.res.AssetManager.ACCESS_STREAMING).use { it.read() }
                             "readable"
                         } catch (t: Throwable) { "NOT readable: " + t.javaClass.simpleName }
-                        Log.i(TAG, "asset in ${f.name}: $rel ${e.size / 1024}KB method=${e.method} -> $ok")
+                        GLog.i(TAG, "asset in ${f.name}: $rel ${e.size / 1024}KB method=${e.method} -> $ok")
                     }
                 }
             }
-        } catch (t: Throwable) { Log.w(TAG, "asset check failed: $t") }
-        Log.i(TAG, "game application class: ${ai.className ?: "none"}, " +
+        } catch (t: Throwable) { GLog.w(TAG, "asset check failed: $t") }
+        GLog.i(TAG, "game application class: ${ai.className ?: "none"}, " +
             "target SDK ${ai.targetSdkVersion}, splits ${splits.size}")
 
-        Log.i(TAG, "native.txt: lib=${nativeValue(root, "lib") ?: "-"} " +
+        GLog.i(TAG, "native.txt: lib=${nativeValue(root, "lib") ?: "-"} " +
             "func=${nativeValue(root, "func") ?: "-"} activity=${nativeValue(root, "activity") ?: "-"}")
 
         val g = Guest(pkg, id, apk, ai, res, loader, File(root, "obb").apply { mkdirs() })
@@ -223,8 +223,8 @@ object GuestRuntime {
             val at = Class.forName("android.app.ActivityThread").getMethod("currentActivityThread").invoke(null)
             val bd = at.javaClass.getDeclaredField("mBoundApplication").apply { isAccessible = true }.get(at)
             bd.javaClass.getDeclaredField("processName").apply { isAccessible = true }.set(bd, g.pkg)
-            Log.i(TAG, "process name for the game: ${g.pkg} (Application.getProcessName: ${Application.getProcessName()})")
-        } catch (t: Throwable) { Log.w(TAG, "process name: $t") }
+            GLog.i(TAG, "process name for the game: ${g.pkg} (Application.getProcessName: ${Application.getProcessName()})")
+        } catch (t: Throwable) { GLog.w(TAG, "process name: $t") }
     }
 
     // Make an already attached provider answer content lookups of its authority in this process. The provider is
@@ -241,11 +241,11 @@ object GuestRuntime {
             hc.getField("provider").set(holder, android.content.ContentProvider::class.java.getMethod("getIContentProvider").invoke(cp))
             hc.getField("noReleaseNeeded").setBoolean(holder, true)
             m.invoke(at, c, holder, p, false, true, true) != null
-        } catch (t: Throwable) { Log.w(TAG, "provider registration: ${(t.cause ?: t)}"); false }
+        } catch (t: Throwable) { GLog.w(TAG, "provider registration: ${(t.cause ?: t)}"); false }
     }
 
     private fun startProviders(host: Context, g: Guest) {
-        if (!Tweaks.stubs(host)) { Log.i(TAG, "startup providers: off"); return }
+        if (!Tweaks.stubs(host)) { GLog.i(TAG, "startup providers: off"); return }
         try {
             val pi = host.packageManager.getPackageArchiveInfo(g.apk.path, PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA)
             val list = (pi?.providers ?: emptyArray()).filter {
@@ -262,13 +262,13 @@ object GuestRuntime {
                     cp.attachInfo(gc, p)
                     registerProvider(cp, gc, p)
                     ok++
-                    Log.i(TAG, "startup provider ${p.name}: started")
+                    GLog.i(TAG, "startup provider ${p.name}: started")
                 } catch (t: Throwable) {
-                    Log.w(TAG, "startup provider ${p.name}: skipped (${(t.cause ?: t).javaClass.simpleName}: ${(t.cause ?: t).message})")
+                    GLog.w(TAG, "startup provider ${p.name}: skipped (${(t.cause ?: t).javaClass.simpleName}: ${(t.cause ?: t).message})")
                 }
             }
-            Log.i(TAG, "startup providers: $ok of ${list.size} started")
-        } catch (t: Throwable) { Log.w(TAG, "startup providers failed: $t") }
+            GLog.i(TAG, "startup providers: $ok of ${list.size} started")
+        } catch (t: Throwable) { GLog.w(TAG, "startup providers failed: $t") }
     }
 
     // Android starts the app's Application before any of its activities. Games keep
@@ -282,7 +282,7 @@ object GuestRuntime {
             attach.isAccessible = true
             attach.invoke(a, GuestContext(host, g))
             g.app = a
-            Log.i(TAG, if (own) "game Application created: $name" else "game has no Application class of its own: plain one created")
+            GLog.i(TAG, if (own) "game Application created: $name" else "game has no Application class of its own: plain one created")
         } catch (t: Throwable) {
             Log.e(TAG, "the game's Application could not be created", t)
             if (own) throw t
@@ -293,10 +293,10 @@ object GuestRuntime {
         val a = g.app ?: return
         val name = g.ai.className
         if (name.isNullOrEmpty() || name == "android.app.Application") return
-        Log.i(TAG, "starting the game's Application: $name")
+        GLog.i(TAG, "starting the game's Application: $name")
         try {
             a.onCreate()
-            Log.i(TAG, "game Application started")
+            GLog.i(TAG, "game Application started")
         } catch (t: Throwable) {
             Log.e(TAG, "the game's Application failed to start", t)
             throw t

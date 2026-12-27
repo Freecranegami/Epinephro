@@ -155,10 +155,10 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
         if (name == "game") {
             try {
                 val r = HostApp.instance.getSystemService(name)
-                Log.i(TAG, "game mode service from the host app: " + (r != null))
+                GLog.i(TAG, "game mode service from the host app: " + (r != null))
                 if (r != null) return r
             } catch (t: Throwable) {
-                Log.w(TAG, "game mode service lookup failed: $t")
+                GLog.w(TAG, "game mode service lookup failed: $t")
             }
         }
         if (name == Context.JOB_SCHEDULER_SERVICE) {
@@ -178,7 +178,7 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
             f.set(obj, value)
             true
         } catch (t: Throwable) {
-            Log.w(TAG, "could not set ${cls.simpleName}.$name: $t")
+            GLog.w(TAG, "could not set ${cls.simpleName}.$name: $t")
             false
         }
 
@@ -199,8 +199,8 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
                         else -> null
                     }
                     if (v == null) continue
-                    try { f.isAccessible = true; if (f.get(null) == null) { f.set(null, v); Log.i(TAG, "seeded ${c.simpleName}.${f.name}") } }
-                    catch (e: Throwable) { Log.w(TAG, "seed ${f.name} failed: $e") }
+                    try { f.isAccessible = true; if (f.get(null) == null) { f.set(null, v); GLog.i(TAG, "seeded ${c.simpleName}.${f.name}") } }
+                    catch (e: Throwable) { GLog.w(TAG, "seed ${f.name} failed: $e") }
                 }
                 c = c.superclass
             }
@@ -220,9 +220,9 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
                 val ai = pi?.activities?.firstOrNull { it.name == a.javaClass.name }
                 themeRes = ai?.theme?.takeIf { it != 0 } ?: pi?.applicationInfo?.theme ?: 0
                 if (themeRes == 0) themeRes = android.R.style.Theme_DeviceDefault
-            } catch (t: Throwable) { Log.w(TAG, "game theme lookup failed: $t") }
+            } catch (t: Throwable) { GLog.w(TAG, "game theme lookup failed: $t") }
             setField(ContextThemeWrapper::class.java, "mThemeResource", a, themeRes)
-            Log.i(TAG, "game theme for ${a.javaClass.simpleName}: 0x" + Integer.toHexString(themeRes))
+            GLog.i(TAG, "game theme for ${a.javaClass.simpleName}: 0x" + Integer.toHexString(themeRes))
             val infl = setField(ContextThemeWrapper::class.java, "mInflater", a, null)
             // Activity.getApplication() should hand back the game's Application, not ours.
             val gameApp = g.app
@@ -230,7 +230,7 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
             // listen there as well: without this the overlays, the controller and the recorder's notification never start.
             if (gameApp != null) HostApp.watch(gameApp)
             val app = if (gameApp != null) setField(Activity::class.java, "mApplication", a, gameApp) else true
-            Log.i(TAG, "game context installed for ${a.javaClass.name}: " +
+            GLog.i(TAG, "game context installed for ${a.javaClass.name}: " +
                 "base=$base resources=$res theme=$theme inflater=$infl application=$app")
             seedStatics(a)
         }

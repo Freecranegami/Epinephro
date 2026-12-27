@@ -34,7 +34,7 @@ object MainGuard {
                     break
                 } catch (t: Throwable) {
                     if (!expected(t)) throw t
-                    Log.w("GuestHost", "guard: a harmless callback failure was skipped: $t")
+                    GLog.w("GuestHost", "guard: a harmless callback failure was skipped: $t")
                 }
             }
         }

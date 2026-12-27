@@ -262,7 +262,7 @@ object Importer {
                 ev = p.next()
             }
         } catch (t: Throwable) {
-            android.util.Log.w("GuestHost", "launcher activity lookup failed: $t")
+            GLog.w("GuestHost", "launcher activity lookup failed: $t")
         }
         return null
     }

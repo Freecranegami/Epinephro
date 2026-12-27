@@ -43,7 +43,7 @@ object Tweaks {
     // Asks the system for an HDR window; without it the screen stays in SDR whatever the swapchain says.
     fun applyWindow(ctx: Context, w: android.view.Window) {
         if (hdr(ctx) && android.os.Build.VERSION.SDK_INT >= 26) {
-            try { w.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_HDR } catch (t: Throwable) { Log.w("GuestHost", "hdr: window colour mode failed", t) }
+            try { w.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_HDR } catch (t: Throwable) { GLog.w("GuestHost", "hdr: window colour mode failed", t) }
         }
     }
     fun kgslTrace(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("kgsl_trace", false)
@@ -75,7 +75,7 @@ object Tweaks {
             vars["TU_DEBUG"] = (cur + flag).joinToString(",")
         }
         for ((k, v) in vars) Os.setenv(k, v, true)
-        Log.i("GuestHost", "turnip env: " + (if (vars.isEmpty()) "none" else vars.entries.joinToString(" ") { "${it.key}=${it.value}" }) +
+        GLog.i("GuestHost", "turnip env: " + (if (vars.isEmpty()) "none" else vars.entries.joinToString(" ") { "${it.key}=${it.value}" }) +
             " (only the Turnip driver reads these)")
     }
 
@@ -110,8 +110,8 @@ object Tweaks {
             val lp = a.window.attributes
             lp.preferredRefreshRate = fps.toFloat()
             a.window.attributes = lp
-            Log.i("GuestHost", "performance: asked the screen for $fps Hz to match the frame limit")
-        } catch (t: Throwable) { Log.w("GuestHost", "performance: refresh hint failed: $t") }
+            GLog.i("GuestHost", "performance: asked the screen for $fps Hz to match the frame limit")
+        } catch (t: Throwable) { GLog.w("GuestHost", "performance: refresh hint failed: $t") }
     }
 
     private fun applySustained(a: android.app.Activity) {
@@ -120,9 +120,9 @@ object Tweaks {
             val pm = a.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
             if (pm.isSustainedPerformanceModeSupported) {
                 a.window.setSustainedPerformanceMode(true)
-                Log.i("GuestHost", "performance: sustained performance mode on")
-            } else Log.i("GuestHost", "performance: this phone has no sustained performance mode (render thread priority is still raised)")
-        } catch (t: Throwable) { Log.w("GuestHost", "performance: sustained mode failed: $t") }
+                GLog.i("GuestHost", "performance: sustained performance mode on")
+            } else GLog.i("GuestHost", "performance: this phone has no sustained performance mode (render thread priority is still raised)")
+        } catch (t: Throwable) { GLog.w("GuestHost", "performance: sustained mode failed: $t") }
     }
 
     // Upscaler: the game renders smaller than the screen (the Resolution set here, or the game's own resolution option)
@@ -249,12 +249,21 @@ object Tweaks {
         return Pair(maxOf(b.width(), b.height()), minOf(b.width(), b.height()))
     }
 
-    // Called in the game process before the game's libraries load.
-    fun apply(ctx: Context) {
+    // Game process only, once the game's own settings are in use.
+    fun startLogging(ctx: Context) {
         try {
             val l = light(ctx)
             Os.setenv("LAS_LIGHT", if (l) "1" else "0", true)
             Os.setenv("LAS_DETAIL", if (detailed(ctx)) "1" else "0", true)
+            GLog.quiet = l
+            if (!l) GuestLogFile.start(ctx.applicationContext ?: ctx)
+        } catch (t: Throwable) { android.util.Log.e("GuestHost", "logging setup failed", t) }
+    }
+
+    // Called in the game process before the game's libraries load.
+    fun apply(ctx: Context) {
+        try {
+            startLogging(ctx)
             applyTurnipEnv(ctx)
             val rw = resW(ctx); val rh = resH(ctx)
             Os.setenv("LAS_RES_W", if (rw > 0 && rh > 0) rw.toString() else "0", true)
@@ -311,9 +320,9 @@ object Tweaks {
             } else Os.setenv("LAS_PCACHE", "0", true)
             Os.setenv("LAS_PRIO", if (sustained(ctx)) "1" else "0", true)
             Epi.apply(ctx)
-            Log.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth capture ${if (depthCap(ctx)) (if (depthHalf(ctx)) "on (half size)" else "on") else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
+            GLog.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth capture ${if (depthCap(ctx)) (if (depthHalf(ctx)) "on (half size)" else "on") else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
         } catch (t: Throwable) {
-            Log.w("GuestHost", "tweaks failed: $t")
+            GLog.w("GuestHost", "tweaks failed: $t")
         }
     }
 }

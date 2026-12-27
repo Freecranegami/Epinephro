@@ -15,12 +15,12 @@ object GuestInspect {
         var line = StringBuilder()
         for (item in items) {
             if (line.length + item.length > 180) {
-                Log.i(TAG, "$label $line")
+                GLog.i(TAG, "$label $line")
                 line = StringBuilder()
             }
             line.append(item).append("; ")
         }
-        if (line.isNotEmpty()) Log.i(TAG, "$label $line")
+        if (line.isNotEmpty()) GLog.i(TAG, "$label $line")
     }
 
     private fun show(v: Any?): String = when (v) {
@@ -56,7 +56,7 @@ object GuestInspect {
             }
             if (afterCreate) probeGetters(a)
         } catch (t: Throwable) {
-            Log.w(TAG, "could not inspect ${a.javaClass.name}: $t")
+            GLog.w(TAG, "could not inspect ${a.javaClass.name}: $t")
         }
     }
 
@@ -73,7 +73,7 @@ object GuestInspect {
             } catch (t: Throwable) {
                 "failed " + t
             }
-            Log.i(TAG, "probe ${m.name}() -> $result")
+            GLog.i(TAG, "probe ${m.name}() -> $result")
         }
     }
 
@@ -83,7 +83,7 @@ object GuestInspect {
         try {
             Native.threadProbe("com/rockstargames/rdr/NativeGameActivity," +
                 "com/google/android/play/core/assetpacks/AssetPackManagerFactory,java/lang/String")
-        } catch (t: Throwable) { android.util.Log.w("GuestHost", "thread probe failed: $t") }
+        } catch (t: Throwable) { GLog.w("GuestHost", "thread probe failed: $t") }
         val tag = "GuestHost"
         for ((label, ctx) in listOf<Pair<String, android.content.Context>>(
             "activity" to a, "base" to a.baseContext)) {
@@ -92,23 +92,23 @@ object GuestInspect {
                     true, a.javaClass.classLoader)
                 val m = f.getMethod("getInstance", android.content.Context::class.java)
                 val r = m.invoke(null, ctx)
-                android.util.Log.i(tag, "play probe($label): AssetPackManagerFactory.getInstance -> $r")
+                GLog.i(tag, "play probe($label): AssetPackManagerFactory.getInstance -> $r")
                 if (r != null) {
                     val st = r.javaClass.getMethod("getPackStates", java.util.List::class.java)
                         .invoke(r, listOf("install_time"))
-                    android.util.Log.i(tag, "play probe($label): getPackStates -> $st")
+                    GLog.i(tag, "play probe($label): getPackStates -> $st")
                 }
             } catch (t: Throwable) {
                 val c = t.cause ?: t
-                android.util.Log.w(tag, "play probe($label) failed: $c at " +
+                GLog.w(tag, "play probe($label) failed: $c at " +
                     c.stackTrace.take(6).joinToString(" < "))
             }
         }
         for (n in listOf("getPackageName", "getApplicationContext", "getAssets", "getPackageManager", "getClassLoader")) {
             try {
                 val v = a.javaClass.getMethod(n).invoke(a)
-                android.util.Log.i(tag, "ctx probe $n -> ${v?.javaClass?.name}")
-            } catch (t: Throwable) { android.util.Log.w(tag, "ctx probe $n failed: $t") }
+                GLog.i(tag, "ctx probe $n -> ${v?.javaClass?.name}")
+            } catch (t: Throwable) { GLog.w(tag, "ctx probe $n failed: $t") }
         }
     }
 
@@ -121,7 +121,7 @@ object GuestInspect {
         for (n in names) {
             try {
                 val c = Class.forName(base + n, false, a.javaClass.classLoader)
-                android.util.Log.i(tag, "reflect $n: super=${c.superclass?.name} " +
+                GLog.i(tag, "reflect $n: super=${c.superclass?.name} " +
                     "interfaces=${c.interfaces.joinToString { it.simpleName }} " +
                     "abstract=${java.lang.reflect.Modifier.isAbstract(c.modifiers)}")
                 val parts = ArrayList<String>()
@@ -130,23 +130,23 @@ object GuestInspect {
                     val ab = if (java.lang.reflect.Modifier.isAbstract(m.modifiers)) "A " else ""
                     parts.add("$st$ab${m.returnType.simpleName} ${m.name}(${m.parameterTypes.joinToString { it.simpleName }})")
                 }
-                parts.sorted().chunked(6).forEach { android.util.Log.i(tag, "reflect $n methods: " + it.joinToString("; ")) }
+                parts.sorted().chunked(6).forEach { GLog.i(tag, "reflect $n methods: " + it.joinToString("; ")) }
                 val ctors = c.declaredConstructors.joinToString("; ") { k ->
                     "(" + k.parameterTypes.joinToString { it.simpleName } + ")" }
-                android.util.Log.i(tag, "reflect $n ctors: $ctors")
+                GLog.i(tag, "reflect $n ctors: $ctors")
             } catch (t: Throwable) {
-                android.util.Log.w(tag, "reflect $n failed: $t")
+                GLog.w(tag, "reflect $n failed: $t")
             }
         }
         try {
             val f = Class.forName(base + "AssetPackManagerFactory", true, a.javaClass.classLoader)
             val mgr = f.getMethod("getInstance", android.content.Context::class.java).invoke(null, a)
-            android.util.Log.i(tag, "reflect manager impl: ${mgr?.javaClass?.name}")
+            GLog.i(tag, "reflect manager impl: ${mgr?.javaClass?.name}")
             mgr?.javaClass?.declaredMethods?.map {
                 "${it.returnType.simpleName} ${it.name}(${it.parameterTypes.joinToString { p -> p.simpleName }})"
-            }?.sorted()?.chunked(6)?.forEach { android.util.Log.i(tag, "reflect impl methods: " + it.joinToString("; ")) }
+            }?.sorted()?.chunked(6)?.forEach { GLog.i(tag, "reflect impl methods: " + it.joinToString("; ")) }
         } catch (t: Throwable) {
-            android.util.Log.w(tag, "reflect manager failed: ${t.cause ?: t}")
+            GLog.w(tag, "reflect manager failed: ${t.cause ?: t}")
         }
     }
 
@@ -164,24 +164,24 @@ object GuestInspect {
                 for (n in names) {
                     try {
                         val loc = mc.getMethod("getPackLocation", String::class.java).invoke(mgr, n)
-                        if (loc == null) android.util.Log.i(tag, "pack report: location($n) = null")
+                        if (loc == null) GLog.i(tag, "pack report: location($n) = null")
                         else {
                             val lc = Class.forName(base + "AssetPackLocation", true, cl)
-                            android.util.Log.i(tag, "pack report: location($n) storage=" +
+                            GLog.i(tag, "pack report: location($n) storage=" +
                                 lc.getMethod("packStorageMethod").invoke(loc) + " path=" +
                                 lc.getMethod("assetsPath").invoke(loc))
                         }
-                    } catch (t: Throwable) { android.util.Log.w(tag, "pack report: location($n) failed: ${t.cause ?: t}") }
+                    } catch (t: Throwable) { GLog.w(tag, "pack report: location($n) failed: ${t.cause ?: t}") }
                 }
                 try {
                     val m = mc.getMethod("getPackLocations").invoke(mgr) as? Map<*, *>
-                    android.util.Log.i(tag, "pack report: getPackLocations = " + (m?.keys?.toString() ?: "null"))
-                } catch (t: Throwable) { android.util.Log.w(tag, "pack report: getPackLocations failed: ${t.cause ?: t}") }
+                    GLog.i(tag, "pack report: getPackLocations = " + (m?.keys?.toString() ?: "null"))
+                } catch (t: Throwable) { GLog.w(tag, "pack report: getPackLocations failed: ${t.cause ?: t}") }
                 for ((n, asset) in listOf("data0" to "data/act_android.rpf", "data1" to "data/strings_android.rpf", "game3" to "game/base/content_android.rpf")) {
                     try {
                         val al = mc.getMethod("getAssetLocation", String::class.java, String::class.java).invoke(mgr, n, asset)
-                        android.util.Log.i(tag, "pack report: assetLocation($n, $asset) = " + (al ?: "null"))
-                    } catch (t: Throwable) { android.util.Log.w(tag, "pack report: assetLocation($n) failed: ${t.cause ?: t}") }
+                        GLog.i(tag, "pack report: assetLocation($n, $asset) = " + (al ?: "null"))
+                    } catch (t: Throwable) { GLog.w(tag, "pack report: assetLocation($n) failed: ${t.cause ?: t}") }
                 }
                 val task = mc.getMethod("getPackStates", java.util.List::class.java).invoke(mgr, names)!!
                 val tk = Class.forName("com.google.android.gms.tasks.Task", true, cl)
@@ -190,7 +190,7 @@ object GuestInspect {
                     Thread.sleep(100); waited += 100
                 }
                 if (!(tk.getMethod("isComplete").invoke(task) as Boolean)) {
-                    android.util.Log.i(tag, "pack report: getPackStates did not finish in 8 s"); return@Thread
+                    GLog.i(tag, "pack report: getPackStates did not finish in 8 s"); return@Thread
                 }
                 if (tk.getMethod("isSuccessful").invoke(task) as Boolean) {
                     val res = tk.getMethod("getResult").invoke(task)!!
@@ -198,17 +198,17 @@ object GuestInspect {
                     val map = rc.getMethod("packStates").invoke(res) as Map<*, *>
                     val sc = Class.forName(base + "AssetPackState", true, cl)
                     for ((k, v) in map) {
-                        android.util.Log.i(tag, "pack report: state($k) status=" + sc.getMethod("status").invoke(v) +
+                        GLog.i(tag, "pack report: state($k) status=" + sc.getMethod("status").invoke(v) +
                             " error=" + sc.getMethod("errorCode").invoke(v) +
                             " bytes=" + sc.getMethod("bytesDownloaded").invoke(v) + "/" +
                             sc.getMethod("totalBytesToDownload").invoke(v))
                     }
-                    android.util.Log.i(tag, "pack report: ${map.size} pack states")
+                    GLog.i(tag, "pack report: ${map.size} pack states")
                 } else {
-                    android.util.Log.i(tag, "pack report: getPackStates failed: " + tk.getMethod("getException").invoke(task))
+                    GLog.i(tag, "pack report: getPackStates failed: " + tk.getMethod("getException").invoke(task))
                 }
             } catch (t: Throwable) {
-                android.util.Log.w(tag, "pack report failed: ${t.cause ?: t}")
+                GLog.w(tag, "pack report failed: ${t.cause ?: t}")
             }
         }.start()
     }

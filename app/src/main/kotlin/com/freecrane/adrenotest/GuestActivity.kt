@@ -68,6 +68,8 @@ class GuestActivity : Activity() {
         val app = applicationContext      // always the host app, never overridden
         val pkg = intent.getStringExtra("pkg") ?: throw IllegalStateException("no game chosen")
         Prefs.scope = pkg
+        GuestLog.launched(app, pkg, Tweaks.logLevel(app))
+        Tweaks.startLogging(app)
         val root = File(filesDir, "guests/$pkg")
         val apk = File(root, "base.apk")
         val libDir = File(root, "lib")
@@ -77,14 +79,14 @@ class GuestActivity : Activity() {
 
         // 1. Shim next to the game's libraries, then open the custom driver.
         Log.i(logTag, "launch step 1")
-        Log.i(logTag, Util.syncAngle(app, root, Tweaks.angle(app)))
+        GLog.i(logTag, Util.syncAngle(app, root, Tweaks.angle(app)))
         Util.ensureShim(app, libDir)
         val p = Util.paths(app, true)
         val status = Native.openCustom(p[0], p[1], p[2], p[3])
         if (status != "custom driver open") throw IllegalStateException(status)
 
         // 2. Describe the game to the system (base APK plus its splits).
-        Log.i(logTag, "launch step 2")
+        GLog.i(logTag, "launch step 2")
         val pi = packageManager.getPackageArchiveInfo(apk.path, PackageManager.GET_META_DATA)
             ?: throw IllegalStateException("can't read the game's APK")
         val ai = pi.applicationInfo!!
@@ -98,12 +100,12 @@ class GuestActivity : Activity() {
         ai.nativeLibraryDir = libDir.path
         ai.dataDir = File(filesDir, "guestdata/$pkg").apply { mkdirs() }.path
         val res = packageManager.getResourcesForApplication(ai)
-        Log.i(logTag, "game meta-data entries: " + (ai.metaData?.size() ?: -1) +
+        GLog.i(logTag, "game meta-data entries: " + (ai.metaData?.size() ?: -1) +
             ", splits: " + splitPaths.size)
 
         // 3. Load the game's Java code (from the base APK and any split with code).
         //    Its parent is the system loader only, so our own classes stay hidden.
-        Log.i(logTag, "launch step 3")
+        GLog.i(logTag, "launch step 3")
         val dexPath = Util.guestDexPath(root)
         for (f in dexPath.split(":")) File(f).setReadOnly()
         val dexOut = File(codeCacheDir, "guestdex").apply { mkdirs() }
@@ -119,15 +121,15 @@ class GuestActivity : Activity() {
         ready = true
 
         // 4. Start the game.
-        Log.i(logTag, "launch step 4")
+        GLog.i(logTag, "launch step 4")
         val obj = createPlayer()
         player = obj
-        Log.i(logTag, "player object created")
+        GLog.i(logTag, "player object created")
         val view: View = (obj as? View)
             ?: (obj.javaClass.getMethod("getFrameLayout").invoke(obj) as View)
         setContentView(view)
         view.requestFocus()
-        Log.i(logTag, "game view attached")
+        GLog.i(logTag, "game view attached")
     }
 
     private fun createPlayer(): Any {
@@ -146,7 +148,7 @@ class GuestActivity : Activity() {
         if (cls == null) {
             throw IllegalStateException("No Unity player class found: this doesn't look like a Unity game")
         }
-        Log.i(logTag, "using ${cls.name}")
+        GLog.i(logTag, "using ${cls.name}")
 
         val me = this.javaClass
         val ctors = cls.constructors

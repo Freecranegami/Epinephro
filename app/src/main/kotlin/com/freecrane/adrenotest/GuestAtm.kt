@@ -29,9 +29,9 @@ object GuestAtm {
             val iface = Class.forName("android.app.IActivityTaskManager")
             mi.set(singleton, Proxy.newProxyInstance(iface.classLoader, arrayOf(iface), Hook(orig, g)))
             installed = true
-            Log.i(TAG, "activity start hook installed")
+            GLog.i(TAG, "activity start hook installed")
         } catch (t: Throwable) {
-            Log.w(TAG, "could not hook activity starts: $t")
+            GLog.w(TAG, "could not hook activity starts: $t")
         }
     }
 
@@ -46,7 +46,7 @@ object GuestAtm {
         val n = Intent(i)
         if (byData) n.data = android.net.Uri.parse("package:$host")
         if (byExtra) n.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, host)
-        Log.i(TAG, "settings page: ${i.action} for ${g.pkg} -> $host")
+        GLog.i(TAG, "settings page: ${i.action} for ${g.pkg} -> $host")
         return n
     }
 
@@ -65,7 +65,7 @@ object GuestAtm {
                     n.component = ComponentName(HostApp.instance.packageName, GuestRuntime.proxyFor(HostApp.instance, g.apk, target).name)
                     n.putExtra(GuestRuntime.EXTRA_PKG, g.id)
                     n.putExtra(GuestRuntime.EXTRA_ACTIVITY, target)
-                    Log.i(TAG, "activity start: ${cn.flattenToShortString()} -> game activity $target")
+                    GLog.i(TAG, "activity start: ${cn.flattenToShortString()} -> game activity $target")
                     a[i] = n
                     break
                 }

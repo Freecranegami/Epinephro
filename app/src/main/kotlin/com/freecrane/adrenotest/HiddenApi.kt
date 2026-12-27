@@ -18,9 +18,9 @@ object HiddenApi {
                 vmRuntime, "setHiddenApiExemptions",
                 arrayOf<Class<*>>(Array<String>::class.java)) as Method
             setExemptions.invoke(getRuntime.invoke(null), arrayOf("L"))
-            Log.i("GuestHost", "hidden API exemptions set")
+            GLog.i("GuestHost", "hidden API exemptions set")
         } catch (t: Throwable) {
-            Log.w("GuestHost", "hidden API exemptions not available: $t")
+            GLog.w("GuestHost", "hidden API exemptions not available: $t")
         }
     }
 }

@@ -30,7 +30,7 @@ object GuestServices {
     private fun stubFor(target: String): Class<*>? {
         var i = targets.indexOf(target)
         if (i < 0) i = targets.indexOf(null)
-        if (i < 0) { Log.w(TAG, "service $target: no free stub (8 services at once)"); return null }
+        if (i < 0) { GLog.w(TAG, "service $target: no free stub (8 services at once)"); return null }
         targets[i] = target
         return classes[i]
     }
@@ -51,7 +51,7 @@ object GuestServices {
         val n = Intent(intent)
         n.`package` = null
         n.component = ComponentName(HostApp.instance.packageName, stub.name)
-        Log.i(TAG, "service request: $cls -> ${stub.simpleName}")
+        GLog.i(TAG, "service request: $cls -> ${stub.simpleName}")
         return n
     }
 
@@ -83,12 +83,12 @@ open class GuestStubService : Service() {
         super.onCreate()
         val g = GuestRuntime.current
         val target = GuestServices.targetOf(javaClass.name)
-        if (g == null || target == null) { Log.w("GuestHost", "stub service ${javaClass.simpleName} started with no game service"); stopSelf(); return }
+        if (g == null || target == null) { GLog.w("GuestHost", "stub service ${javaClass.simpleName} started with no game service"); stopSelf(); return }
         try {
             val s = makeGameService(this, target, g)
             d = s
             s.onCreate()
-            Log.i("GuestHost", "game service created: $target")
+            GLog.i("GuestHost", "game service created: $target")
         } catch (t: Throwable) {
             Log.e("GuestHost", "game service $target failed to start", t)
             stopSelf()
@@ -103,7 +103,7 @@ open class GuestStubService : Service() {
     override fun onLowMemory() { d?.onLowMemory() }
     override fun onTrimMemory(level: Int) { d?.onTrimMemory(level) }
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); d?.onConfigurationChanged(newConfig) }
-    override fun onDestroy() { try { d?.onDestroy() } catch (t: Throwable) { Log.w("GuestHost", "game service onDestroy: $t") }; d = null; super.onDestroy() }
+    override fun onDestroy() { try { d?.onDestroy() } catch (t: Throwable) { GLog.w("GuestHost", "game service onDestroy: $t") }; d = null; super.onDestroy() }
 }
 
 class GuestStubService0 : GuestStubService()
@@ -129,7 +129,7 @@ object GuestJobs {
     private fun stubFor(target: String): Class<*>? {
         var i = targets.indexOf(target)
         if (i < 0) i = targets.indexOf(null)
-        if (i < 0) { Log.w(TAG, "job service $target: no free stub"); return null }
+        if (i < 0) { GLog.w(TAG, "job service $target: no free stub"); return null }
         targets[i] = target
         return classes[i]
     }
@@ -156,9 +156,9 @@ object GuestJobs {
             } finally { parcel.recycle() }
             val f = android.app.job.JobInfo::class.java.getDeclaredField("service").apply { isAccessible = true }
             f.set(copy, ComponentName(HostApp.instance.packageName, stub.name))
-            Log.i(TAG, "job ${job.id}: $cls -> ${stub.simpleName}")
+            GLog.i(TAG, "job ${job.id}: $cls -> ${stub.simpleName}")
             copy
-        } catch (t: Throwable) { Log.w(TAG, "job redirect failed: $t"); job }
+        } catch (t: Throwable) { GLog.w(TAG, "job redirect failed: $t"); job }
     }
 
     fun wrap(real: android.app.job.JobScheduler, g: GuestRuntime.Guest): android.app.job.JobScheduler = Wrapper(real, g)
@@ -185,7 +185,7 @@ open class GuestStubJob : android.app.job.JobService() {
             val s = makeGameService(this, target, g) as android.app.job.JobService
             d = s
             s.onCreate()
-            Log.i("GuestHost", "game job service created: $target")
+            GLog.i("GuestHost", "game job service created: $target")
             s
         } catch (t: Throwable) { Log.e("GuestHost", "game job service $target failed", t); null }
     }

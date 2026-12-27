@@ -25,8 +25,8 @@ class GuestFactory : AppComponentFactory() {
                         try {
                             val pi = HostApp.instance.packageManager.getPackageArchiveInfo(g.apk.path, android.content.pm.PackageManager.GET_ACTIVITIES)
                             val orig = pi?.activities?.firstOrNull { !it.name.startsWith("com.fastman92.") }?.name
-                            if (orig != null) { Log.i("GuestHost", "skipping the launcher $target -> $orig"); target = orig }
-                        } catch (t: Throwable) { Log.w("GuestHost", "launcher skip failed: $t") }
+                            if (orig != null) { GLog.i("GuestHost", "skipping the launcher $target -> $orig"); target = orig }
+                        } catch (t: Throwable) { GLog.w("GuestHost", "launcher skip failed: $t") }
                     }
                     GuestAtm.install(g)
                     val act = g.loader.loadClass(target!!).getDeclaredConstructor().newInstance() as Activity
@@ -49,11 +49,11 @@ class GuestFactory : AppComponentFactory() {
             while (c != null && !c.name.startsWith("android.")) {
                 val natives = c.declaredMethods.filter { Modifier.isNative(it.modifiers) }.map { it.name }
                 val statics = c.declaredFields.filter { Modifier.isStatic(it.modifiers) }.map { it.name }.take(12)
-                Log.i("GuestHost", "class ${c.name}: natives=$natives statics=$statics")
+                GLog.i("GuestHost", "class ${c.name}: natives=$natives statics=$statics")
                 c = c.superclass
             }
         } catch (t: Throwable) {
-            Log.w("GuestHost", "could not inspect ${a.javaClass.name}: $t")
+            GLog.w("GuestHost", "could not inspect ${a.javaClass.name}: $t")
         }
     }
 }

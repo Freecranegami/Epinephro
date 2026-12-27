@@ -79,7 +79,7 @@ object PadDevice {
                 add.invoke(d, ax, src, -1f, 1f, if (ax == MotionEvent.AXIS_HAT_X || ax == MotionEvent.AXIS_HAT_Y) 0f else 0.08f, 0.01f, 0f)
             for (ax in intArrayOf(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_BRAKE, MotionEvent.AXIS_GAS))
                 add.invoke(d, ax, src, 0f, 1f, 0f, 0.01f, 0f)
-        } catch (t: Throwable) { Log.w(TAG, "pad: motion ranges: $t") }
+        } catch (t: Throwable) { GLog.w(TAG, "pad: motion ranges: $t") }
         return d
     }
 
@@ -119,7 +119,7 @@ object PadDevice {
                 InputDevice.getDeviceIds()                 // lets the system fill its list first
                 dev = build() ?: return false
             }
-            if (!bind(ctx)) { Log.w(TAG, "pad: can't reach the system's input device list"); return false }
+            if (!bind(ctx)) { GLog.w(TAG, "pad: can't reach the system's input device list"); return false }
             val arr = devs!!
             val l = lock ?: arr
             var added = false
@@ -127,7 +127,7 @@ object PadDevice {
             if (added) announce()
             return true
         } catch (t: Throwable) {
-            Log.w(TAG, "pad: fake controller failed: $t")
+            GLog.w(TAG, "pad: fake controller failed: $t")
             return false
         }
     }
@@ -147,8 +147,8 @@ object PadDevice {
                 val h = d as? Handler ?: continue
                 h.sendMessage(h.obtainMessage(1, ID, 0)); n++        // MSG_DEVICE_ADDED
             }
-            Log.i(TAG, "pad: controller plugged in (told $n listener(s))")
-        } catch (t: Throwable) { Log.w(TAG, "pad: announce failed: $t") }
+            GLog.i(TAG, "pad: controller plugged in (told $n listener(s))")
+        } catch (t: Throwable) { GLog.w(TAG, "pad: announce failed: $t") }
     }
 }
 
@@ -215,26 +215,26 @@ class PadOut(private val act: Activity) {
         Handler(android.os.Looper.getMainLooper()).postDelayed({
             try {
                 val st = Native.padStatus()
-                Log.i("GuestHost", "pad: native route status: game uses the hooked input queue=${st and 1 != 0}, game took a made-up event=${st and 2 != 0}")
-            } catch (t: Throwable) { Log.w("GuestHost", "pad: status failed: $t") }
+                GLog.i("GuestHost", "pad: native route status: game uses the hooked input queue=${st and 1 != 0}, game took a made-up event=${st and 2 != 0}")
+            } catch (t: Throwable) { GLog.w("GuestHost", "pad: status failed: $t") }
         }, 4000)
     }
 
     private fun key(now: Long, action: Int, code: Int) {
         if (nativeRoute) {
-            try { Native.padKey(action, code, PadDevice.ID) } catch (t: Throwable) { Log.w("GuestHost", "pad: native key failed: $t") }
-            if (++count == 1) { Log.i("GuestHost", "pad: first event sent (native route)"); checkStatus() }
+            try { Native.padKey(action, code, PadDevice.ID) } catch (t: Throwable) { GLog.w("GuestHost", "pad: native key failed: $t") }
+            if (++count == 1) { GLog.i("GuestHost", "pad: first event sent (native route)"); checkStatus() }
             return
         }
         val e = KeyEvent(now, now, action, code, 0, 0, PadDevice.ID, 0, 0, InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_KEYBOARD)
-        try { act.dispatchKeyEvent(e) } catch (t: Throwable) { Log.w("GuestHost", "pad: key failed: $t") }
-        if (++count == 1) Log.i("GuestHost", "pad: first event sent")
+        try { act.dispatchKeyEvent(e) } catch (t: Throwable) { GLog.w("GuestHost", "pad: key failed: $t") }
+        if (++count == 1) GLog.i("GuestHost", "pad: first event sent")
     }
 
     private fun motion(now: Long, v: FloatArray) {
         if (nativeRoute) {
-            try { Native.padAxes(PadDevice.ID, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) } catch (t: Throwable) { Log.w("GuestHost", "pad: native motion failed: $t") }
-            if (++count == 1) { Log.i("GuestHost", "pad: first event sent (native route)"); checkStatus() }
+            try { Native.padAxes(PadDevice.ID, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]) } catch (t: Throwable) { GLog.w("GuestHost", "pad: native motion failed: $t") }
+            if (++count == 1) { GLog.i("GuestHost", "pad: first event sent (native route)"); checkStatus() }
             return
         }
         val pp = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_UNKNOWN }
@@ -246,9 +246,9 @@ class PadOut(private val act: Activity) {
         pc.setAxisValue(MotionEvent.AXIS_HAT_X, v[6]); pc.setAxisValue(MotionEvent.AXIS_HAT_Y, v[7])
         val e = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, 1, arrayOf(pp), arrayOf(pc), 0, 0, 1f, 1f,
             PadDevice.ID, 0, InputDevice.SOURCE_JOYSTICK, 0)
-        try { act.dispatchGenericMotionEvent(e) } catch (t: Throwable) { Log.w("GuestHost", "pad: motion failed: $t") }
+        try { act.dispatchGenericMotionEvent(e) } catch (t: Throwable) { GLog.w("GuestHost", "pad: motion failed: $t") }
         e.recycle()
-        if (++count == 1) Log.i("GuestHost", "pad: first event sent")
+        if (++count == 1) GLog.i("GuestHost", "pad: first event sent")
     }
 }
 
@@ -276,9 +276,9 @@ object PadOverlay {
                     lp.title = "LasPad"
                     if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     a.windowManager.addView(v, lp)
-                    Log.i("GuestHost", "pad: on-screen controller added (${a.javaClass.simpleName}), fake Xbox 360 device ${if (ok) "registered" else "NOT registered"}")
+                    GLog.i("GuestHost", "pad: on-screen controller added (${a.javaClass.simpleName}), fake Xbox 360 device ${if (ok) "registered" else "NOT registered"}")
                 } catch (t: Throwable) {
-                    Log.w("GuestHost", "pad: couldn't add the controller window: $t")
+                    GLog.w("GuestHost", "pad: couldn't add the controller window: $t")
                 }
             }
             if (decor.windowToken != null) add.run()
@@ -287,7 +287,7 @@ object PadOverlay {
                 override fun onViewDetachedFromWindow(x: View) { }
             })
         } catch (t: Throwable) {
-            Log.w("GuestHost", "pad: couldn't add the controller: $t")
+            GLog.w("GuestHost", "pad: couldn't add the controller: $t")
         }
     }
 

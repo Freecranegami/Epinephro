@@ -81,7 +81,7 @@ object GpuSpoof {
             f.isAccessible = true
             f.set(null, v)
         } catch (t: Throwable) {
-            android.util.Log.w("GuestHost", "Build.$name not changed: $t")
+            GLog.w("GuestHost", "Build.$name not changed: $t")
         }
     }
 
@@ -126,9 +126,9 @@ object GpuSpoof {
                     setBuild("SOC_MANUFACTURER", "Qualcomm")
                 }
             }
-            android.util.Log.i("GuestHost", "GPU spoof: ${g.label}; CPU spoof: ${c.label}; device spoof: ${m.label} (Build.MODEL now ${Build.MODEL}, HARDWARE ${Build.HARDWARE}, BOARD ${Build.BOARD})")
+            GLog.i("GuestHost", "GPU spoof: ${g.label}; CPU spoof: ${c.label}; device spoof: ${m.label} (Build.MODEL now ${Build.MODEL}, HARDWARE ${Build.HARDWARE}, BOARD ${Build.BOARD})")
         } catch (t: Throwable) {
-            android.util.Log.w("GuestHost", "device spoof failed: $t")
+            GLog.w("GuestHost", "device spoof failed: $t")
         }
     }
 }

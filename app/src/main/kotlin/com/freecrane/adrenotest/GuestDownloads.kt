@@ -23,7 +23,7 @@ object GuestDownloads {
         dir.mkdirs()
         synchronized(linked) { linked.clear() }   // a file the game deleted and fetches again gets its link back
         watch(root, mine)
-        Log.i(TAG, "download: to ${dir.path}, linked into the game's files folder")
+        GLog.i(TAG, "download: to ${dir.path}, linked into the game's files folder")
         return dir
     }
 
@@ -39,7 +39,7 @@ object GuestDownloads {
         watching = true
         Thread {
             while (true) {
-                try { link(root, mine) } catch (t: Throwable) { Log.w(TAG, "download: link failed: $t") }
+                try { link(root, mine) } catch (t: Throwable) { GLog.w(TAG, "download: link failed: $t") }
                 try { Thread.sleep(500) } catch (t: InterruptedException) { return@Thread }
             }
         }.also { it.isDaemon = true; it.name = "las-downloads"; it.priority = Thread.MIN_PRIORITY }.start()
@@ -53,7 +53,7 @@ object GuestDownloads {
             val at = File(mine, rel)
             at.parentFile?.mkdirs()
             // a real file of the game's own is never replaced; an old link of ours is already right
-            if (!at.exists()) try { Os.symlink(f.path, at.path) } catch (t: Throwable) { Log.w(TAG, "download: $rel: $t") }
+            if (!at.exists()) try { Os.symlink(f.path, at.path) } catch (t: Throwable) { GLog.w(TAG, "download: $rel: $t") }
         }
     }
 }

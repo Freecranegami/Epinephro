@@ -37,7 +37,7 @@ object PerfOverlay {
             val f = file(ctx)
             RandomAccessFile(f, "rw").use { it.setLength(4096); it.seek(0); it.writeLong(0L) }
             android.system.Os.setenv("LAS_PERF_FILE", f.path, true)
-        } catch (t: Throwable) { Log.w("GuestHost", "overlay: couldn't prepare the frame counter: $t") }
+        } catch (t: Throwable) { GLog.w("GuestHost", "overlay: couldn't prepare the frame counter: $t") }
     }
 
     private val panels = WeakHashMap<Activity, Host>()
@@ -51,10 +51,10 @@ object PerfOverlay {
 
     fun attach(a: Activity) {
         try {
-            if (!seenAttach.add(a.javaClass.name)) { } else Log.i("GuestHost", "overlay: ${a.javaClass.simpleName} resumed, switch ${if (enabled(HostApp.instance)) "on" else "off"}, display over other apps ${if (DrawOver.allowed(HostApp.instance)) "allowed" else "not allowed"}")
-            if (!enabled(HostApp.instance)) { if (!said) { said = true; Log.i("GuestHost", "overlay: off for this game (the switch is off; the page's switch must be turned on while this game's settings are open, or in the general settings)") }; return }
+            if (!seenAttach.add(a.javaClass.name)) { } else GLog.i("GuestHost", "overlay: ${a.javaClass.simpleName} resumed, switch ${if (enabled(HostApp.instance)) "on" else "off"}, display over other apps ${if (DrawOver.allowed(HostApp.instance)) "allowed" else "not allowed"}")
+            if (!enabled(HostApp.instance)) { if (!said) { said = true; GLog.i("GuestHost", "overlay: off for this game (the switch is off; the page's switch must be turned on while this game's settings are open, or in the general settings)") }; return }
             if (panels.containsKey(a)) return
-            Log.i("GuestHost", "overlay: adding the card to ${a.javaClass.simpleName}")
+            GLog.i("GuestHost", "overlay: adding the card to ${a.javaClass.simpleName}")
             val p = Host(a)
             panels[a] = p
             val decor = a.window.decorView
@@ -74,14 +74,14 @@ object PerfOverlay {
                     if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     a.windowManager.addView(p, lp)
                     p.start()
-                } catch (t: Throwable) { Log.w("GuestHost", "overlay: couldn't add the card: $t") }
+                } catch (t: Throwable) { GLog.w("GuestHost", "overlay: couldn't add the card: $t") }
             }
             if (decor.windowToken != null) add.run()
             else decor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(x: View) { decor.removeOnAttachStateChangeListener(this); decor.post(add) }
                 override fun onViewDetachedFromWindow(x: View) { }
             })
-        } catch (t: Throwable) { Log.w("GuestHost", "overlay: attach failed: $t") }
+        } catch (t: Throwable) { GLog.w("GuestHost", "overlay: attach failed: $t") }
     }
 
     fun detach(a: Activity) {
@@ -119,8 +119,8 @@ object PerfOverlay {
             try {
                 val f = file(HostApp.instance)
                 if (f.exists()) counter = RandomAccessFile(f, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, 4096) }.order(ByteOrder.LITTLE_ENDIAN)
-            } catch (t: Throwable) { Log.w("GuestHost", "overlay: can't read the frame counter: $t") }
-            Log.i("GuestHost", "overlay: FusionHUD on, size ${size(HostApp.instance)}, frame times " + (if (counter != null) "from the layer" else "unavailable"))
+            } catch (t: Throwable) { GLog.w("GuestHost", "overlay: can't read the frame counter: $t") }
+            GLog.i("GuestHost", "overlay: FusionHUD on, size ${size(HostApp.instance)}, frame times " + (if (counter != null) "from the layer" else "unavailable"))
         }
 
         fun start() { if (!running) { running = true; lastN = -1; ui.post(poll) } }
