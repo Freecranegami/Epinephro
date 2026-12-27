@@ -37,7 +37,7 @@ object GuestLog {
         "probe ", "play probe", "ctx probe", "pack report")
 
     // what the game asks about the device: always shown first, never cut
-    private val identityTokens = listOf("native-hw", "native-prop", "native-gl", "vkshim: GPU", "vkshim: driver", "GPU spoof", "tweaks:", "turnip env", "cas:", "epifx:", "epishaders:", "display:", "pad:", "sgsr:", "fxaa:", "resolution:", "lsfg:", "winfg:", "driver in use", "file hooks", "native-model", "depthdiag:")
+    private val identityTokens = listOf("native-hw", "native-prop", "native-gl", "vkshim: GPU", "vkshim: driver", "GPU spoof", "tweaks:", "turnip env", "cas:", "epifx:", "epishaders:", "display:", "pad:", "sgsr:", "fxaa:", "resolution:", "lsfg:", "winfg:", "zerofg:", "driver in use", "file hooks", "native-model", "depthdiag:")
 
     private val important = listOf(
         " E ", " F ", "GuestHost", "GuestGame", "Unity", "JNI", "Abort", "signal", "vkshim",

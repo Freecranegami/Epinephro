@@ -34,7 +34,7 @@ Because the app sits between the game and the GPU, it can also do things the gam
 | 🔍 | **Upscalers**: render the game at a lower resolution and scale it up with **SGSR 1**, **SGSR Quality**, **FSR 1**, **MWSR**, **EGSR**, **EGSR-CAS**, or the cheap **Smooth Bilinear**, **Bicubic** and **Bicubic Sharp** |
 | 🎨 | **EpiShaders**: ReShade-style effects (sharpening, anti-aliasing, colour, bloom, CRT and more) on top of any game |
 | 🌫️ | **Depth effects** (experimental): ambient occlusion, colour bounce, haze and fog that use the game's own depth buffer |
-| ⏩ | **Frame generation**: an in-between frame for every real frame, with the built-in Win-FG engine or, if you import your own `Lossless.dll`, Lossless Scaling's |
+| ⏩ | **Frame generation**: in-between frames for the game's own, with the built-in Win-FG or ZeroFG (experimental) engine or, if you import your own `Lossless.dll`, Lossless Scaling's |
 | 🔺 | **OpenGL ES via ANGLE** (experimental): run OpenGL ES games by translating them to Vulkan, through our layer and your custom driver |
 | 🎮 | **Virtual Xbox 360 controller**: on-screen sticks and buttons with a layout editor |
 | 🎥 | **Performance overlay and screen recorder** (recorder experimental): FPS, load and temperatures on screen, and video recording with optional game sound |
@@ -104,6 +104,8 @@ The game is told its screen is smaller than it really is (the **Resolution** set
 The generator is the algorithm of Lossless Scaling's frame generation (LSFG), ported to run here through the work of [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk). The shaders it needs are read from a `Lossless.dll` you provide (this app does not include it). Each game frame is copied, the generator creates an in-between frame, and both go through the same upscaling chain and are presented one after the other. A **Check Lossless.dll** button tests that the shaders compile on your phone. Quality and the optical-flow scale are adjustable.
 
 **Win-FG** is the built-in alternative: an optical-flow frame generator written from published algorithms, with nothing to import. Choose it under *Frame generation engine*; it has its own *Win-FG settings* (method, flow detail, camera-motion correction and an optional HUD box), separate from the Lossless Scaling ones. An *Automatic UI lock* (on by default) copies every pixel that is identical in both real frames, so HUD, text and icons are never warped by the flow. It runs the same way (copy the frame, generate, present both), so the notes above about GPU cost and delay apply to it too.
+
+**ZeroFG** (experimental) is the other built-in engine, from [ZeroFGLabs](https://github.com/ZeroFGLabs/ZeroFG). Its *ZeroFG settings* are a multiplier (2x, 3x or 4x), a cap on the game's own frame rate, and automatic or compatibility shaders. It needs a driver with Vulkan 1.3; where there is none, the game shows its normal frames and the guest log says why. The generated frames are not yet spaced evenly, which shows more at 3x and 4x. At the Normal diagnostics level the guest log reports how long a generated frame takes.
 
 ### Virtual Xbox 360 controller
 
@@ -188,6 +190,7 @@ This project stands on other people's work. Each file keeps its own licence head
 **Frame generation**
 - **Lossless Scaling** by THS, whose frame-generation algorithm this builds on
 - [Win-FG](https://github.com/The412Banner/win-fg) by The412Banner (MIT), the built-in frame generation engine; its optical flow follows AMD's FidelityFX FSR 3 (MIT)
+- [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) by hy300leosquizz and contributors (Apache-2.0), the other built-in frame generation engine
 - [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk) by PancakeTAS and contributors (MIT), plus its bundled libraries (volk, pe-parse, dxbc)
 
 **EpiShaders**
@@ -216,6 +219,7 @@ Third-party code keeps its own licence, and each file keeps its header. Everythi
 | Licence | What |
 |---|---|
 | BSD-3-Clause | ANGLE (not bundled in the source, fetched at build time), Snapdragon Game Super Resolution, ReShade and the `reshadefx` compiler |
+| Apache-2.0 | ZeroFG (offered as Apache-2.0 or GPL-2.0-or-later; used under Apache-2.0) |
 | MIT | FidelityFX FSR 1 and CAS, Win-FG, lsfg-vk and its framegen code, volk, pe-parse, Rendu (FXAA), several SweetFX / ReShade effects |
 | zlib | the dxbc code that lsfg-vk bundles (from DXVK) |
 | Public domain | stb_image |

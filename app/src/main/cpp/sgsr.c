@@ -31,8 +31,11 @@
 #include "fsr_spv.h"
 #include "scale_spv.h"
 #include <stdio.h>
+#include <time.h>
+#include <errno.h>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GuestHost", __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "GuestHost", __VA_ARGS__)
 extern void *vkshim_real_proc(const char *name);
 extern int vkshim_q_family(VkQueue q, uint32_t *family);
 extern VkPhysicalDevice vkshim_phys_of(VkDevice d);
@@ -118,10 +121,13 @@ static struct {
     int (*ctx)(uint64_t, uint64_t, const uint64_t *, int, uint32_t, uint32_t, int, char *, int);
     int (*present)(int, char *, int);
     void (*del)(int);
+    int (*frames)(void);                    /* only ZeroFG: generated frames per game frame (1..3) */
+    int (*at)(int, int, char *, int);       /* only ZeroFG: make the i-th of them */
     int state, ready, failed;
 } LG;
 static VkInstance g_inst;
 static int g_lg_dev_ok = 1;
+static int g_inst13;   /* the game's instance was made for Vulkan 1.3 or newer (ZeroFG) */
 
 /* LAS_FG_ENGINE=winfg: the built-in Win-FG engine, which needs no DLL and no extra device features. */
 static int lg_winfg(void) {
@@ -130,14 +136,81 @@ static int lg_winfg(void) {
     return s;
 }
 
+static int lg_zerofg(void) {
+    static int s = -1;
+    if (s < 0) { const char *e = getenv("LAS_FG_ENGINE"); s = (e && !strcmp(e, "zerofg")) ? 1 : 0; }
+    return s;
+}
+static const char *lg_name(void) { return lg_winfg() ? "Win-FG" : lg_zerofg() ? "ZeroFG" : "Lossless Scaling"; }
+static int lg_frames(void) {
+    int n = LG.frames ? LG.frames() : 1;
+    return n < 1 ? 1 : n > 3 ? 3 : n;
+}
+
 int vkshim_lsfg_wanted(void) {
     static int s = -1;
-    if (s < 0) { const char *e = getenv("LAS_LSFG"), *d = getenv("LAS_LSFG_DLL"); s = (e && *e == '1' && ((d && *d) || lg_winfg())) ? 1 : 0; }
+    if (s < 0) { const char *e = getenv("LAS_LSFG"), *d = getenv("LAS_LSFG_DLL"); s = (e && *e == '1' && ((d && *d) || lg_winfg() || lg_zerofg())) ? 1 : 0; }
     return s && g_lg_dev_ok;
 }
 
 void vkshim_lsfg_instance(long pinst, long res) { if (res == 0 && pinst) g_inst = *(VkInstance *)pinst; }
 VkInstance vkshim_instance(void) { return g_inst; }
+
+/* ZeroFG needs Vulkan 1.3 on the game's device, with synchronization2 and the extended storage image formats. */
+static VkPhysicalDeviceSynchronization2Features g_zfg_sync2;
+static VkPhysicalDeviceShaderFloat16Int8Features g_zfg_f16;
+static void zerofg_predevice(VkPhysicalDevice phys, VkDeviceCreateInfo *ci) {
+    static VkPhysicalDeviceFeatures extraCore;
+    PFN_vkGetPhysicalDeviceFeatures2 gf2 = (PFN_vkGetPhysicalDeviceFeatures2)vkshim_real_proc("vkGetPhysicalDeviceFeatures2");
+    PFN_vkGetPhysicalDeviceProperties gp = (PFN_vkGetPhysicalDeviceProperties)vkshim_real_proc("vkGetPhysicalDeviceProperties");
+    VkPhysicalDeviceProperties props; memset(&props, 0, sizeof props);
+    if (gp) gp(phys, &props);
+    if (!gf2 || !g_inst13 || props.apiVersion < VK_API_VERSION_1_3) {
+        LOGE("zerofg: off, it needs Vulkan 1.3 and this driver has %u.%u%s. The game's own frames are shown.", VK_API_VERSION_MAJOR(props.apiVersion),
+             VK_API_VERSION_MINOR(props.apiVersion), g_inst13 ? "" : " (and the Vulkan loader would not give a 1.3 instance)");
+        g_lg_dev_ok = 0; return;
+    }
+    VkPhysicalDeviceVulkan13Features s13 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
+    VkPhysicalDeviceVulkan12Features s12 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &s13 };
+    VkPhysicalDeviceFeatures2 s2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &s12 };
+    gf2(phys, &s2);
+    if (!s13.synchronization2 || !s2.features.shaderStorageImageExtendedFormats) {
+        LOGE("zerofg: off, this driver lacks synchronization2 or extended storage image formats. The game's own frames are shown.");
+        g_lg_dev_ok = 0; return;
+    }
+    VkPhysicalDeviceFeatures2 *f2 = NULL; VkPhysicalDeviceVulkan12Features *v12 = NULL; VkPhysicalDeviceVulkan13Features *v13 = NULL;
+    VkPhysicalDeviceSynchronization2Features *sync2 = NULL; VkPhysicalDeviceShaderFloat16Int8Features *f16 = NULL;
+    for (VkBaseOutStructure *n = (VkBaseOutStructure *)ci->pNext; n; n = n->pNext) {
+        if (n->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2) f2 = (VkPhysicalDeviceFeatures2 *)n;
+        else if (n->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES) v12 = (VkPhysicalDeviceVulkan12Features *)n;
+        else if (n->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES) v13 = (VkPhysicalDeviceVulkan13Features *)n;
+        else if (n->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES) sync2 = (VkPhysicalDeviceSynchronization2Features *)n;
+        else if (n->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES) f16 = (VkPhysicalDeviceShaderFloat16Int8Features *)n;
+    }
+    if (f2) f2->features.shaderStorageImageExtendedFormats = VK_TRUE;
+    else {
+        if (ci->pEnabledFeatures) extraCore = *ci->pEnabledFeatures;
+        extraCore.shaderStorageImageExtendedFormats = VK_TRUE;
+        ci->pEnabledFeatures = &extraCore;
+    }
+    if (v13) v13->synchronization2 = VK_TRUE;
+    else if (sync2) sync2->synchronization2 = VK_TRUE;
+    else {
+        g_zfg_sync2 = (VkPhysicalDeviceSynchronization2Features){ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES,
+            .pNext = (void *)ci->pNext, .synchronization2 = VK_TRUE };
+        ci->pNext = &g_zfg_sync2;
+    }
+    if (s12.shaderFloat16) {                       /* half precision: faster where the GPU has it */
+        if (v12) v12->shaderFloat16 = VK_TRUE;
+        else if (f16) f16->shaderFloat16 = VK_TRUE;
+        else {
+            g_zfg_f16 = (VkPhysicalDeviceShaderFloat16Int8Features){ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES,
+                .pNext = (void *)ci->pNext, .shaderFloat16 = VK_TRUE };
+            ci->pNext = &g_zfg_f16;
+        }
+    }
+    LOGI("zerofg: device features added for frame generation (Vulkan %u.%u)", VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion));
+}
 
 /* Called before vkCreateDevice: add the features the frame generation shaders need to the game's device. */
 void vkshim_lsfg_predevice(long phys, long pci) {
@@ -145,6 +218,7 @@ void vkshim_lsfg_predevice(long phys, long pci) {
     static VkPhysicalDeviceFeatures extraCore;
     if (!vkshim_lsfg_wanted() || !pci || !phys) return;
     if (lg_winfg()) { LOGI("winfg: frame generation with the built-in Win-FG engine (no extra device features needed)"); return; }
+    if (lg_zerofg()) { zerofg_predevice((VkPhysicalDevice)phys, (VkDeviceCreateInfo *)pci); return; }
     PFN_vkGetPhysicalDeviceFeatures2 gf2 = (PFN_vkGetPhysicalDeviceFeatures2)vkshim_real_proc("vkGetPhysicalDeviceFeatures2");
     if (!gf2) gf2 = (PFN_vkGetPhysicalDeviceFeatures2)vkshim_real_proc("vkGetPhysicalDeviceFeatures2KHR");
     if (!gf2) { LOGI("lsfg: off, no vkGetPhysicalDeviceFeatures2"); g_lg_dev_ok = 0; return; }
@@ -198,6 +272,8 @@ static int lg_load(void) {
         *(void **)&LG.ctx = dlsym(h, "las_lsfg_context");
         *(void **)&LG.present = dlsym(h, "las_lsfg_present");
         *(void **)&LG.del = dlsym(h, "las_lsfg_delete");
+        *(void **)&LG.frames = dlsym(h, "las_fg_frames");
+        *(void **)&LG.at = dlsym(h, "las_fg_present_at");
     }
     if (!h || !LG.init || !LG.ctx || !LG.present || !LG.del) {
         LOGI("lsfg: off, can't load the frame generation library (%s): %s", p ? p : "no path", h ? (!LG.init ? "no las_lsfg_init" : !LG.ctx ? "no las_lsfg_context" : !LG.present ? "no las_lsfg_present" : "no las_lsfg_delete") : dlerror());
@@ -259,7 +335,7 @@ typedef struct {
     float vinfo[16]; int mw, e2, ec; uint32_t easu[16], rcasc[4];      /* push constants, same for every pass of the chain */
     /* frame generation (LSFG): the proxy image is copied into fimg[], the generated frame lands in oimg and is run through
      * the same chain as a real frame, as "slot n" (cmdg[j] draws it into swapchain image j) */
-    int lg, lgbad, ctx; VkQueue lgq; unsigned long fidx;
+    int lg, lgbad, ctx; VkQueue lgq; unsigned long fidx, acqn;
     VkImage fimg[2], oimg; VkDeviceMemory fmem[2], omem; VkImageView oview;
     VkCommandBuffer cpy[MAXIMG][2], cmdg[MAXIMG]; VkSemaphore semg[MAXIMG], acq[MAXIMG];
     unsigned long presents;
@@ -290,7 +366,26 @@ static int hdr_wanted(void) {
 
 /* The loader only lists HDR surface formats, and accepts HDR swapchains, when the instance enabled VK_EXT_swapchain_colorspace.
  * A game that never asked for it gets it added here (only when the loader has it). Returns the create info to pass on. */
+/* ZeroFG: ask for a Vulkan 1.3 instance (the game may have asked for less). */
+static long zerofg_instance_pre(long pci) {
+    static VkInstanceCreateInfo copy; static VkApplicationInfo app;
+    if (!pci || !lg_zerofg() || !vkshim_lsfg_wanted()) return pci;
+    const VkInstanceCreateInfo *ci = (const VkInstanceCreateInfo *)pci;
+    if (ci->pApplicationInfo && ci->pApplicationInfo->apiVersion >= VK_API_VERSION_1_3) { g_inst13 = 1; return pci; }
+    PFN_vkEnumerateInstanceVersion ev = (PFN_vkEnumerateInstanceVersion)vkshim_real_proc("vkEnumerateInstanceVersion");
+    uint32_t v = 0;
+    if (!ev || ev(&v) != VK_SUCCESS || v < VK_API_VERSION_1_1) return pci;      /* a 1.0 loader refuses a higher request */
+    if (ci->pApplicationInfo) app = *ci->pApplicationInfo;
+    else app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    app.apiVersion = VK_API_VERSION_1_3;
+    copy = *ci; copy.pApplicationInfo = &app;
+    g_inst13 = 1;
+    LOGI("zerofg: the game's instance is made for Vulkan 1.3");
+    return (long)&copy;
+}
+
 long vkshim_hdr_instance_pre(long pci) {
+    pci = zerofg_instance_pre(pci);
     if (!hdr_wanted() || !pci) return pci;
     const VkInstanceCreateInfo *ci = (const VkInstanceCreateInfo *)pci;
     for (uint32_t i = 0; i < ci->enabledExtensionCount; i++)
@@ -1054,8 +1149,8 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     rci.imageExtent = caps.currentExtent;
     rci.flags = 0;
     rci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (vkshim_rec_wanted() ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);   /* the recorder copies from these */
-    if (c->lg) {                                           /* one image more: a generated frame is shown next to the game's */
-        rci.minImageCount = ci.minImageCount + 1;
+    if (c->lg) {                                           /* one image more per generated frame shown next to the game's */
+        rci.minImageCount = ci.minImageCount + (uint32_t)lg_frames();
         if (caps.maxImageCount && rci.minImageCount > caps.maxImageCount) rci.minImageCount = caps.maxImageCount;
     }
     VkSwapchainKHR sc = VK_NULL_HANDLE;
@@ -1127,7 +1222,7 @@ static void *lg_thread(void *p) {
     if (flow > 1.0f) flow = 1.0f;
     if (!phys || !gipa || !g_inst) { LOGI("lsfg: off, instance/device unknown"); return NULL; }
     if (!LG.ready) {
-        LOGI("lsfg: starting (%s engine, %s mode, flow scale %.2f)...", lg_winfg() ? "Win-FG" : "Lossless Scaling", perf ? "performance" : "quality", flow);
+        LOGI("lsfg: starting (%s engine, %s mode, flow scale %.2f)...", lg_name(), perf ? "performance" : "quality", flow);
         if (LG.init((void *)gipa, g_inst, phys, c->dev, c->family, a->q, perf, 1.0f / flow, 1, 0, dll, err, sizeof err) != 0) {
             LOGI("lsfg: off, init failed: %s", err); return NULL;
         }
@@ -1157,7 +1252,7 @@ static void *lg_thread(void *p) {
     if (id < 0) { LOGI("lsfg: off, context failed: %s", err); return NULL; }
     c->ctx = id;
     a->r = 0;
-    LOGI("lsfg: on, 2x frame generation at %ux%u (context %d)", c->in.width, c->in.height, id);
+    LOGI("lsfg: on, %dx frame generation (%s) at %ux%u (context %d)", lg_frames() + 1, lg_name(), c->in.width, c->in.height, id);
     return NULL;
 }
 static int lg_start(Sg *c, VkQueue q) {
@@ -1169,6 +1264,20 @@ static int lg_start(Sg *c, VkQueue q) {
     pthread_join(t, NULL);
     pthread_attr_destroy(&at);
     return a.r;
+}
+
+/* ZeroFG's "game frame rate cap" (LAS_ZFG_CAP, frames a second): the game's presents are held to that rate. */
+static void frame_cap(void) {
+    static int cap = -1; static struct timespec next;
+    if (cap < 0) { const char *e = getenv("LAS_ZFG_CAP"); cap = e ? atoi(e) : 0; if (cap < 0 || cap > 240) cap = 0; }
+    if (!cap) return;
+    const long long step = 1000000000LL / cap;
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    long long t = now.tv_sec * 1000000000LL + now.tv_nsec, due = next.tv_sec * 1000000000LL + next.tv_nsec;
+    if (due > t) { while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) { } }
+    else if (t - due > step) due = t;                 /* the first frame, or the game fell well behind */
+    due += step;
+    next.tv_sec = (time_t)(due / 1000000000LL); next.tv_nsec = (long)(due % 1000000000LL);
 }
 
 /* Returns 1 when the present was handled here (result in *res). */
@@ -1193,6 +1302,7 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
             } else if (c->lgq != (VkQueue)queue) { LOGI("lsfg: off, the game presents from another queue"); c->lgbad = 1; }
             lg = c->lg && !c->lgbad;
         }
+        if (lg && lg_zerofg()) frame_cap();
         if (c->epi) {
             if (!c->epiUp) {
                 c->epiUp = 1;
@@ -1212,12 +1322,14 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
         if (sr == VK_SUCCESS) {
             if (lg) {
                 char err[300] = { 0 };
-                if (LG.present(c->ctx, err, sizeof err) != 0) {
-                    LOGI("lsfg: off, generation failed: %s", err); c->lgbad = 1;
-                } else if (c->fidx > 0) {
-                    /* the in-between frame goes out first, then the game's own frame */
+                /* the generated frames go out first (one, or up to three with ZeroFG), then the game's own frame */
+                int gens = lg_frames();
+                for (int g = 0; g < gens && !c->lgbad; g++) {
+                    int bad = LG.at ? LG.at(c->ctx, g + 1, err, sizeof err) : LG.present(c->ctx, err, sizeof err);
+                    if (bad != 0) { LOGE("lsfg: off, generation failed: %s", err); c->lgbad = 1; break; }
+                    if (c->fidx == 0) break;                /* nothing to show between a first frame and nothing */
                     uint32_t j = 0;
-                    VkSemaphore as = c->acq[c->fidx % c->n];
+                    VkSemaphore as = c->acq[c->acqn++ % c->n];
                     VkResult ar = F.AcquireNextImageKHR(c->dev, c->sc, 100000000ull, as, VK_NULL_HANDLE, &j);
                     if ((ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) && j < c->n) {
                         VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1229,9 +1341,9 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
                                 .swapchainCount = 1, .pSwapchains = &c->sc, .pImageIndices = &j };
                             real(queue, (long)&pg);
                             if (c->fidx == 1 || c->fidx == 300) LOGI("lsfg: generated frame %lu shown (image %u)", c->fidx, j);
-                        } else { LOGI("lsfg: off, the generated frame's submit failed"); c->lgbad = 1; }
+                        } else { LOGE("lsfg: off, the generated frame's submit failed"); c->lgbad = 1; }
                     } else {
-                        LOGI("lsfg: off, no free image for a generated frame (%d)", (int)ar);
+                        LOGE("lsfg: off, no free image for a generated frame (%d)", (int)ar);
                         c->lgbad = 1;
                     }
                 }

@@ -874,10 +874,10 @@ class MainActivity : Activity() {
     }
 
     private fun toggleLsfg(out: TextView) {
-        if (!Tweaks.fgReady(this)) { out.text = "Import Lossless.dll first (the button below), or choose the Win-FG engine in the frame generation settings."; return }
+        if (!Tweaks.fgReady(this)) { out.text = "Import Lossless.dll first (the button below), or choose the Win-FG or ZeroFG engine in the frame generation settings."; return }
         val on = !Tweaks.lsfg(this)
         Tweaks.setLsfg(this, on)
-        out.text = if (on) "Frame generation ON (2x): an in-between frame is made for every game frame, using ${if (Tweaks.fgEngine(this) == 1) "the built-in Win-FG engine" else "the shaders from your Lossless.dll"}. " +
+        out.text = if (on) "Frame generation ON (${Tweaks.fgMultiplier(this)}x), using ${listOf("the shaders from your Lossless.dll", "the built-in Win-FG engine", "the built-in ZeroFG engine")[Tweaks.fgEngine(this)]}. " +
                 "It costs GPU time, so it may help less when the game is already GPU-bound, and it adds about one frame of delay. " +
                 "Applies the next time the game starts. If the picture breaks or the game stalls, turn it off and send the Guest log."
                    else "Frame generation OFF. Applies the next time the game starts."
@@ -1316,7 +1316,7 @@ class MainActivity : Activity() {
         val (sw, sh) = Tweaks.screenSize(this)
         val w = Tweaks.resW(this); val h = Tweaks.resH(this)
         if (w <= 0 || h <= 0) resPicture?.show(sw, sh) else resPicture?.show(w, h)
-        framePicture?.show(Tweaks.lsfg(this) && Tweaks.fgReady(this))
+        framePicture?.show(Tweaks.lsfg(this) && Tweaks.fgReady(this), Tweaks.fgMultiplier(this))
     }
 
     // What the game will draw and what happens to it on the way to the screen, at the top of the graphics page.
@@ -1435,19 +1435,20 @@ class MainActivity : Activity() {
     }
 
     private fun addFrameGen(b: LinearLayout, withDll: Boolean) {
-        mainSwitch(b, "Frame generation (2x)", if (Tweaks.fgReady(this)) "Makes an in-between frame for every game frame (${if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling"})" else "Import Lossless.dll first, or pick the Win-FG engine",
+        mainSwitch(b, "Frame generation", if (Tweaks.fgReady(this)) "Makes frames in between the game's own, so motion looks smoother" else "Import Lossless.dll first, or pick a built-in engine",
             { Tweaks.lsfg(this) }) { toggleLsfg(outView) }
         group(b, "Engine") { g ->
             val making = Tweaks.lsfg(this) && Tweaks.fgReady(this)
-            val frames = GeneratedFrames(this, making, cur.first)
+            val frames = GeneratedFrames(this, making, Tweaks.fgMultiplier(this), cur.first)
             framePicture = frames
             fun words(on: Boolean) = if (on) "Filled: frames the game draws. Outlined: frames made in between" else "The frames the game draws. Turn it on to see where the made ones go"
             val caption = picture(g, frames, words(making))
             live.add { caption.text = words(Tweaks.lsfg(this) && Tweaks.fgReady(this)) }
-            choices(g, "Frame generation engine", "Win-FG is built in; Lossless Scaling needs your Lossless.dll", listOf("Lossless Scaling", "Win-FG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
-            part(g, state = { Tweaks.lsfg(this) && Tweaks.fgReady(this) }) { p ->
+            choices(g, "Frame generation engine", "Win-FG and ZeroFG (experimental) are built in; Lossless needs your Lossless.dll", listOf("Lossless", "Win-FG", "ZeroFG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
+            part(g, state = { listOf(Tweaks.lsfg(this) && Tweaks.fgReady(this), Tweaks.fgEngine(this)) }) { p ->
                 if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) {
-                    if (Tweaks.fgEngine(this) == 1)
+                    if (Tweaks.fgEngine(this) == 2) zeroFgSettings(p)
+                    else if (Tweaks.fgEngine(this) == 1)
                         action(p, "Win-FG settings", Tweaks.fgDescribe(this).removePrefix("Win-FG, ")) { chooseWinFg(outView) }
                     else
                         action(p, "Lossless Scaling settings", Tweaks.fgDescribe(this).removePrefix("Lossless Scaling, ")) { chooseLsfg(outView) }
@@ -1458,6 +1459,15 @@ class MainActivity : Activity() {
                 command(g, "Check Lossless.dll", "Tests that the shaders can be used on this phone") { checkLossless(outView) }
             }
         }
+    }
+
+    private fun zeroFgSettings(p: LinearLayout) {
+        choices(p, "Multiplier", "Frames shown for each game frame. 3x and 4x need a fast phone and a high refresh screen, and may look uneven",
+            listOf("2x", "3x", "4x"), Tweaks.zfgMult(this) - 2) { Tweaks.setZfgMult(this, it + 2) }
+        choices(p, "Game frame rate cap", "Holds the game to this rate, which leaves the GPU time for the made frames",
+            Tweaks.zfgCaps.map { if (it == 0) "Off" else "$it" }, Tweaks.zfgCaps.indexOf(Tweaks.zfgCap(this))) { Tweaks.setZfgCap(this, Tweaks.zfgCaps[it]) }
+        choices(p, "Shaders", "Try Compatibility if ZeroFG crashes the game or the picture breaks",
+            listOf("Automatic", "Compatibility"), if (Tweaks.zfgCompat(this)) 1 else 0) { Tweaks.setZfgCompat(this, it == 1) }
     }
 
     // ----- EpiShaders: a switch for each effect, its own settings appear underneath while it is on -----
@@ -1827,7 +1837,7 @@ class MainActivity : Activity() {
             val n = if (Epi.master(this)) Epi.enabledCount(this) else 0
             (if (n == 0) "No effects" else if (n == 1) "1 effect on" else "$n effects on") + (if (Tweaks.depthCap(this)) " · Depth capture" else "")
         }
-        "framegen" -> if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) "On · " + (if (Tweaks.fgEngine(this) == 1) "Win-FG" else "Lossless Scaling") else "Off"
+        "framegen" -> if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) "On · " + Tweaks.fgName(this) else "Off"
         "pad" -> if (Pad.on(this)) "On-screen controller on" else "On-screen controller off"
         "overlay" -> "Overlay " + (if (PerfOverlay.enabled(this)) "on" else "off") + " · Recorder " + (if (Recorder.enabled(this)) "on" else "off")
         "driver" -> (try { Drivers.list(this).firstOrNull { it.id == Drivers.currentId(this) }?.label } catch (t: Throwable) { null }) ?: "System driver"

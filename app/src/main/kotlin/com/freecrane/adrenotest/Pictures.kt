@@ -94,30 +94,35 @@ class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, pri
     }
 }
 
-// Frame generation as a row of frames: the game's own are filled, and the made ones grow in between them.
-class GeneratedFrames(ctx: Context, on: Boolean, private val fill: Int) :
+// Frame generation as a row of frames: the game's own are filled, and the made ones grow in between them
+// (one, two or three after each of the game's, for 2x, 3x and 4x).
+class GeneratedFrames(ctx: Context, on: Boolean, private var times: Int, private val fill: Int) :
     MorphView(ctx, "framegen", floatArrayOf(if (on) 1f else 0f)) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ROOM = 6f     // dp
 
-    fun show(on: Boolean) = moveTo(floatArrayOf(if (on) 1f else 0f))
+    fun show(on: Boolean, times: Int) {
+        if (this.times != times) { this.times = times; invalidate() }
+        moveTo(floatArrayOf(if (on) 1f else 0f))
+    }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), px(48f + 2 * ROOM).toInt())
 
     override fun onDraw(c: Canvas) {
-        val n = 6
-        val step = width / n.toFloat()
-        val w = step * 0.4f
+        val slot = width / 12f        // twelve places: each of the game's frames is followed by its made ones
+        val w = slot * 0.8f
         val top = px(ROOM); val tall = height - 2 * top
-        for (i in 0 until n) {
-            val x = i * step + step * 0.05f
-            paint.style = Paint.Style.FILL; paint.color = fill
-            c.drawRoundRect(x, top, x + w, top + tall, px(10f), px(10f), paint)
+        for (i in 0 until 12) {
+            val x = i * slot + slot * 0.1f
+            if (i % times == 0) {
+                paint.style = Paint.Style.FILL; paint.color = fill
+                c.drawRoundRect(x, top, x + w, top + tall, px(10f), px(10f), paint)
+                continue
+            }
             val h = tall * value[0].coerceAtLeast(0f)
             if (h < px(2f)) continue
-            val gx = i * step + step * 0.55f
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = px(2f)
-            c.drawRoundRect(gx, (height - h) / 2 + px(1f), gx + w, (height + h) / 2 - px(1f), px(10f), px(10f), paint)
+            paint.style = Paint.Style.STROKE; paint.color = fill; paint.strokeWidth = px(2f)
+            c.drawRoundRect(x, (height - h) / 2 + px(1f), x + w, (height + h) / 2 - px(1f), px(10f), px(10f), paint)
         }
     }
 }

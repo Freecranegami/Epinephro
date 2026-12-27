@@ -196,10 +196,10 @@ object Tweaks {
 
     // Lock the game's dynamic resolution (its scene size is kept at the largest step). Default off.
     // Frame generation quality: false = performance (lighter shaders), true = quality. Flow scale in steps of 0.05 (0..20).
-    // Frame generation engine: 0 = Lossless Scaling (needs Lossless.dll), 1 = Win-FG (built in, no import)
-    val fgEngines = listOf("Lossless Scaling (needs Lossless.dll)", "Win-FG (built in, nothing to import)")
-    fun fgEngine(ctx: Context): Int = Prefs.get(ctx).getInt("fg_engine", 0).coerceIn(0, 1)
-    fun setFgEngine(ctx: Context, e: Int) { Prefs.get(ctx).edit().putInt("fg_engine", e.coerceIn(0, 1)).commit() }
+    // Frame generation engine: 0 = Lossless Scaling (needs Lossless.dll), 1 = Win-FG, 2 = ZeroFG (both built in, no import)
+    val fgEngines = listOf("Lossless Scaling (needs Lossless.dll)", "Win-FG (built in, nothing to import)", "ZeroFG (built in, experimental)")
+    fun fgEngine(ctx: Context): Int = Prefs.get(ctx).getInt("fg_engine", 0).coerceIn(0, 2)
+    fun setFgEngine(ctx: Context, e: Int) { Prefs.get(ctx).edit().putInt("fg_engine", e.coerceIn(0, 2)).commit() }
     // Win-FG's own settings (kept apart from the Lossless Scaling ones)
     val wfgMethods = listOf("Optical flow (lighter, about 2 ms)", "Bidirectional (sharper on complex motion, heavier)")
     val wfgPresets = listOf("Quality (finest flow search, most GPU)", "Balanced", "Performance (coarsest search, cheapest)")
@@ -217,10 +217,21 @@ object Tweaks {
         Prefs.get(ctx).edit().putInt("wfg_method", method.coerceIn(0, 1)).putInt("wfg_preset", preset.coerceIn(0, 2))
             .putInt("wfg_gm", gm.coerceIn(0, 2)).putString("wfg_hud", hud).commit()
     }
+    // ZeroFG's own settings: generated multiplier, which shaders, and a cap on the game's own frame rate
+    fun zfgMult(ctx: Context): Int = Prefs.get(ctx).getInt("zfg_mult", 2).coerceIn(2, 4)
+    fun setZfgMult(ctx: Context, v: Int) { Prefs.get(ctx).edit().putInt("zfg_mult", v.coerceIn(2, 4)).commit() }
+    fun zfgCompat(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("zfg_compat", false)
+    fun setZfgCompat(ctx: Context, v: Boolean) { Prefs.get(ctx).edit().putBoolean("zfg_compat", v).commit() }
+    val zfgCaps = listOf(0, 30, 40, 45, 60)
+    fun zfgCap(ctx: Context): Int = Prefs.get(ctx).getInt("zfg_cap", 0).let { if (it in zfgCaps) it else 0 }
+    fun setZfgCap(ctx: Context, v: Int) { Prefs.get(ctx).edit().putInt("zfg_cap", v).commit() }
+    fun fgName(ctx: Context): String = listOf("Lossless Scaling", "Win-FG", "ZeroFG")[fgEngine(ctx)]
+    fun fgMultiplier(ctx: Context): Int = if (fgEngine(ctx) == 2) zfgMult(ctx) else 2
     fun fgDescribe(ctx: Context): String =
-        if (fgEngine(ctx) == 1) "Win-FG, ${if (wfgMethod(ctx) == 0) "optical flow" else "bidirectional"}, flow detail ${listOf("quality", "balanced", "performance")[wfgPreset(ctx)]}, camera correction ${listOf("auto", "on", "off")[wfgGm(ctx)]}, UI lock ${listOf("off", "normal", "strong")[wfgLock(ctx)]}${if (wfgHud(ctx).isNotEmpty()) ", HUD box ${wfgHud(ctx)}" else ""}"
+        if (fgEngine(ctx) == 2) "ZeroFG, ${zfgMult(ctx)}x, ${if (zfgCompat(ctx)) "compatibility" else "automatic"} shaders, game frame rate cap ${zfgCap(ctx).let { if (it == 0) "off" else "$it" }}"
+        else if (fgEngine(ctx) == 1) "Win-FG, ${if (wfgMethod(ctx) == 0) "optical flow" else "bidirectional"}, flow detail ${listOf("quality", "balanced", "performance")[wfgPreset(ctx)]}, camera correction ${listOf("auto", "on", "off")[wfgGm(ctx)]}, UI lock ${listOf("off", "normal", "strong")[wfgLock(ctx)]}${if (wfgHud(ctx).isNotEmpty()) ", HUD box ${wfgHud(ctx)}" else ""}"
         else "Lossless Scaling, ${if (lsfgQuality(ctx)) "quality" else "performance"}, flow ${"%.2f".format(java.util.Locale.US, lsfgFlowSteps(ctx) * 0.05)}"
-    fun fgReady(ctx: Context): Boolean = fgEngine(ctx) == 1 || Lsfg.installed(ctx)
+    fun fgReady(ctx: Context): Boolean = fgEngine(ctx) != 0 || Lsfg.installed(ctx)
     fun lsfgQuality(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("lsfg_quality", false)
     fun setLsfgQuality(ctx: Context, q: Boolean) { Prefs.get(ctx).edit().putBoolean("lsfg_quality", q).commit() }
     fun lsfgHalf(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("lsfg_half", false)
@@ -271,8 +282,11 @@ object Tweaks {
             Os.setenv("LAS_RES_H", if (rw > 0 && rh > 0) rh.toString() else "0", true)
             if (Lsfg.installed(ctx)) Os.setenv("LAS_LSFG_DLL", Lsfg.dll(ctx).path, true)
             Os.setenv("LAS_LSFG", if (lsfg(ctx) && fgReady(ctx)) "1" else "0", true)
-            Os.setenv("LAS_FG_ENGINE", if (fgEngine(ctx) == 1) "winfg" else "lsfg", true)
-            Os.setenv("LAS_LSFG_LIB", File(ctx.applicationInfo.nativeLibraryDir, if (fgEngine(ctx) == 1) "libwinfgcore.so" else "liblsfgcore.so").path, true)
+            Os.setenv("LAS_FG_ENGINE", listOf("lsfg", "winfg", "zerofg")[fgEngine(ctx)], true)
+            Os.setenv("LAS_LSFG_LIB", File(ctx.applicationInfo.nativeLibraryDir, listOf("liblsfgcore.so", "libwinfgcore.so", "libzerofgcore.so")[fgEngine(ctx)]).path, true)
+            Os.setenv("LAS_ZFG_MULT", zfgMult(ctx).toString(), true)
+            Os.setenv("LAS_ZFG_BACKEND", if (zfgCompat(ctx)) "1" else "0", true)
+            Os.setenv("LAS_ZFG_CAP", (if (lsfg(ctx) && fgEngine(ctx) == 2) zfgCap(ctx) else 0).toString(), true)
             Os.setenv("LAS_WFG_METHOD", if (wfgMethod(ctx) == 0) "3" else "4", true)
             Os.setenv("LAS_WFG_PRESET", wfgPreset(ctx).toString(), true)
             Os.setenv("LAS_WFG_GM", wfgGm(ctx).toString(), true)
