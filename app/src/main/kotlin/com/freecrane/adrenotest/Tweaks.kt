@@ -264,6 +264,7 @@ object Tweaks {
     fun apply(ctx: Context) {
         try {
             startLogging(ctx)
+            val l = light(ctx)
             applyTurnipEnv(ctx)
             val rw = resW(ctx); val rh = resH(ctx)
             Os.setenv("LAS_RES_W", if (rw > 0 && rh > 0) rw.toString() else "0", true)
@@ -320,7 +321,7 @@ object Tweaks {
             } else Os.setenv("LAS_PCACHE", "0", true)
             Os.setenv("LAS_PRIO", if (sustained(ctx)) "1" else "0", true)
             Epi.apply(ctx)
-            GLog.i("GuestHost", "tweaks: light mode ${if (l) "on" else "off"}; depth capture ${if (depthCap(ctx)) (if (depthHalf(ctx)) "on (half size)" else "on") else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
+            GLog.i("GuestHost", "tweaks: diagnostics ${logLevels[logLevel(ctx).coerceIn(0, 2)]}; depth capture ${if (depthCap(ctx)) (if (depthHalf(ctx)) "on (half size)" else "on") else "off"}; resolution ${if (rw > 0 && rh > 0) "${rw}x$rh" else "native"}; upscaler ${upscalers[upscaler(ctx)].substringBefore(" (")}${if (upscaler(ctx) == 2 || upscaler(ctx) == 6) " (RCAS ${rcasPercent(ctx)}%)" else ""}; ${if (stretch(ctx)) "stretch to fit" else "keep ratio"}; ANGLE ${if (angle(ctx)) "on" else "off"}; pipeline cache ${if (pcache(ctx)) "on" else "off"}; sustained performance ${if (sustained(ctx)) "on" else "off"}; steady resolution ${if (drsLock(ctx)) "on" else "off"}; frame generation ${if (lsfg(ctx) && fgReady(ctx)) "on" else "off"} (${fgDescribe(ctx)})")
         } catch (t: Throwable) {
             GLog.w("GuestHost", "tweaks failed: $t")
         }
