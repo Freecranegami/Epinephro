@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 
 // Small drawings that show what a setting does and move from the old value to the new one.
@@ -16,7 +17,7 @@ private val lastDrawn = HashMap<String, FloatArray>()
 abstract class MorphView(ctx: Context, private val key: String, private var target: FloatArray) : View(ctx) {
     protected val value = (lastDrawn[key]?.takeIf { it.size == target.size } ?: target).copyOf()
     private var run: ValueAnimator? = null
-    // the same move without the overshoot, for anything that is read: a number must not run past its target and back
+    // the same move at an even pace, for anything that is read: a number counts straight to its target
     protected val steady = (lastDrawn["$key#"]?.takeIf { it.size == target.size } ?: target).copyOf()
     protected fun px(dp: Float) = dp * resources.displayMetrics.density
 
@@ -35,11 +36,11 @@ abstract class MorphView(ctx: Context, private val key: String, private var targ
         if (from.contentEquals(to) && fromSteady.contentEquals(to)) { lastDrawn[key] = to; lastDrawn["$key#"] = to; return }
         run = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 450
-            interpolator = OvershootInterpolator(1.1f)
+            interpolator = LinearInterpolator()     // numbers change at an even pace; only the shapes get the bounce
+            val bounce = OvershootInterpolator(1.1f)
             addUpdateListener {
-                val f = it.animatedValue as Float
-                val t = (it.currentPlayTime / it.duration.toFloat()).coerceIn(0f, 1f)
-                val s = 1f - (1f - t) * (1f - t)
+                val s = it.animatedFraction
+                val f = bounce.getInterpolation(s)
                 for (i in value.indices) {
                     value[i] = from[i] + (to[i] - from[i]) * f
                     steady[i] = fromSteady[i] + (to[i] - fromSteady[i]) * s

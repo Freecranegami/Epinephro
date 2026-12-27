@@ -817,9 +817,9 @@ class MainActivity : Activity() {
             P(1, "Edge soft limit (smaller = gentler on strong edges)", 150) { "%.3f".format(it / 1000f) },
             P(2, "Edge threshold (smaller = more pixels count as edges)", 40) { "%.3f".format(it / 1000f) },
             P(3, "Edge overshoot margin (share of local contrast, 0 = hard clamp)", 400) { "%.3f".format(it / 1000f) },
-            P(5, "Texture sharpness, LumaSharpen style (0 = off, works away from edges)", 400) { "%.2f".format(it / 100f) },
-            P(6, "Texture sharpness clamp (largest change per pixel)", 100) { "%.3f".format(it / 1000f) },
-            P(7, "Texture sharpness reach (1.00 = about one output pixel)", 300) { "%.2f".format(it / 100f) },
+            P(5, "Detail sharpness, LumaSharpen style (0 = off, works away from edges)", 400) { "%.2f".format(it / 100f) },
+            P(6, "Detail sharpness clamp (largest change per pixel)", 100) { "%.3f".format(it / 1000f) },
+            P(7, "Detail sharpness reach (1.00 = about one output pixel)", 300) { "%.2f".format(it / 100f) },
             P(8, "Texture noise floor (0 = off, higher = leave smooth areas alone)", 100) { "%.3f".format(it / 1000f) })
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 16, 24, 0) }
         val bars = ps.map { p ->
@@ -1394,7 +1394,7 @@ class MainActivity : Activity() {
             action(g, "Upscaler", if (up == 0) "None. A smaller game picture gets Android's plain scaling" else Tweaks.upscalers[up].substringBefore(" (") + ". Enlarges a smaller game picture to fill the screen") { chooseUpscaler(outView) }
             if (up == 5 || up == 6) {
                 egsrPresets(g)
-                action(g, "EGSR tuning", "Edge strength and limits, texture sharpness, split-screen compare") { chooseEpiSr2(outView) }
+                action(g, "EGSR tuning", "Edge strength and limits, detail sharpness, split-screen compare") { chooseEpiSr2(outView) }
             }
             if (up == 6) action(g, "CAS strength", "${Tweaks.casPercent(this)} %. Sharpens soft detail after the upscale, skips flat areas") { chooseCas(outView) }
             if (up == 2) {
