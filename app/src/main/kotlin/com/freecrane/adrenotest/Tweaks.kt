@@ -225,6 +225,9 @@ object Tweaks {
     val zfgCaps = listOf(0, 30, 40, 45, 60)
     fun zfgCap(ctx: Context): Int = Prefs.get(ctx).getInt("zfg_cap", 0).let { if (it in zfgCaps) it else 0 }
     fun setZfgCap(ctx: Context, v: Int) { Prefs.get(ctx).edit().putInt("zfg_cap", v).commit() }
+    // present the frames from their own thread, evenly spaced (all engines)
+    fun fgPace(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("fg_pace", true)
+    fun setFgPace(ctx: Context, v: Boolean) { Prefs.get(ctx).edit().putBoolean("fg_pace", v).commit() }
     fun fgName(ctx: Context): String = listOf("Lossless Scaling", "Win-FG", "ZeroFG")[fgEngine(ctx)]
     fun fgMultiplier(ctx: Context): Int = if (fgEngine(ctx) == 2) zfgMult(ctx) else 2
     fun fgDescribe(ctx: Context): String =
@@ -284,6 +287,7 @@ object Tweaks {
             Os.setenv("LAS_LSFG", if (lsfg(ctx) && fgReady(ctx)) "1" else "0", true)
             Os.setenv("LAS_FG_ENGINE", listOf("lsfg", "winfg", "zerofg")[fgEngine(ctx)], true)
             Os.setenv("LAS_LSFG_LIB", File(ctx.applicationInfo.nativeLibraryDir, listOf("liblsfgcore.so", "libwinfgcore.so", "libzerofgcore.so")[fgEngine(ctx)]).path, true)
+            Os.setenv("LAS_FG_PACE", if (lsfg(ctx) && fgPace(ctx)) "1" else "0", true)
             Os.setenv("LAS_ZFG_MULT", zfgMult(ctx).toString(), true)
             Os.setenv("LAS_ZFG_BACKEND", if (zfgCompat(ctx)) "1" else "0", true)
             Os.setenv("LAS_ZFG_CAP", (if (lsfg(ctx) && fgEngine(ctx) == 2) zfgCap(ctx) else 0).toString(), true)

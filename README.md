@@ -105,7 +105,9 @@ The generator is the algorithm of Lossless Scaling's frame generation (LSFG), po
 
 **Win-FG** is the built-in alternative: an optical-flow frame generator written from published algorithms, with nothing to import. Choose it under *Frame generation engine*; it has its own *Win-FG settings* (method, flow detail, camera-motion correction and an optional HUD box), separate from the Lossless Scaling ones. An *Automatic UI lock* (on by default) copies every pixel that is identical in both real frames, so HUD, text and icons are never warped by the flow. It runs the same way (copy the frame, generate, present both), so the notes above about GPU cost and delay apply to it too.
 
-**ZeroFG** (experimental) is the other built-in engine, from [ZeroFGLabs](https://github.com/ZeroFGLabs/ZeroFG). Its *ZeroFG settings* are a multiplier (2x, 3x or 4x), a cap on the game's own frame rate, and automatic or compatibility shaders. It needs a driver with Vulkan 1.3; where there is none, the game shows its normal frames and the guest log says why. The generated frames are not yet spaced evenly, which shows more at 3x and 4x. At the Normal diagnostics level the guest log reports how long a generated frame takes.
+**ZeroFG** (experimental) is the other built-in engine, from [ZeroFGLabs](https://github.com/ZeroFGLabs/ZeroFG). Its *ZeroFG settings* are a multiplier (2x, 3x or 4x), a cap on the game's own frame rate, and automatic or compatibility shaders. It needs a driver with Vulkan 1.3; where there is none, the game shows its normal frames and the guest log says why. 3x and 4x need a fast phone and a high refresh screen. At the Normal diagnostics level the guest log reports how long a generated frame takes.
+
+**Even frame pacing** (on by default, all three engines): the generated frames and the game's own are presented from a thread of their own, spread over the game's frame time, instead of back to back on the game's thread. A game that chains extra information to its present is shown the old way. Turn it off if a game freezes or crashes with frame generation.
 
 ### Virtual Xbox 360 controller
 

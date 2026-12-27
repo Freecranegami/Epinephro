@@ -1452,6 +1452,8 @@ class MainActivity : Activity() {
                         action(p, "Win-FG settings", Tweaks.fgDescribe(this).removePrefix("Win-FG, ")) { chooseWinFg(outView) }
                     else
                         action(p, "Lossless Scaling settings", Tweaks.fgDescribe(this).removePrefix("Lossless Scaling, ")) { chooseLsfg(outView) }
+                    toggle(p, "Even frame pacing", "Shows the frames evenly spaced, from a thread of their own. Turn off if a game freezes or crashes with frame generation",
+                        { Tweaks.fgPace(this) }) { Tweaks.setFgPace(this, !Tweaks.fgPace(this)) }
                 }
             }
             if (withDll && Tweaks.fgEngine(this) == 0) {

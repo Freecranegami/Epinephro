@@ -49,6 +49,11 @@ def wrappable(n):
 COUNTED = {"vkQueuePresentKHR": 1, "vkQueueSubmit": 2, "vkQueueSubmit2": 2, "vkQueueSubmit2KHR": 2,
            "vkAcquireNextImageKHR": 3, "vkAcquireNextImage2KHR": 3}
 PROC = ("vkGetInstanceProcAddr", "vkGetDeviceProcAddr")
+# frame pacing presents from a thread of its own (pacer.c): while it is on, the game's submits take the queue lock, and the
+# calls that idle the device wait for the pacer to finish first
+PACE_LOCK = ("vkQueueSubmit", "vkQueueSubmit2", "vkQueueSubmit2KHR", "vkQueueBindSparse")
+PACE_FLUSH = ("vkQueueWaitIdle", "vkDeviceWaitIdle", "vkDestroyDevice")
+PACE = set(PACE_LOCK) | set(PACE_FLUSH)
 # commands that cas.c needs to see (swapchain create/present/destroy, and the queue/device handles it has to know about)
 CAS_HOOK = ("vkCreateSwapchainKHR", "vkQueuePresentKHR", "vkDestroySwapchainKHR", "vkGetDeviceQueue", "vkGetDeviceQueue2", "vkCreateDevice",
             "vkGetPhysicalDeviceSurfaceCapabilitiesKHR", "vkGetPhysicalDeviceSurfaceCapabilities2KHR", "vkGetSwapchainImagesKHR")
@@ -251,6 +256,8 @@ lines.append("extern void vkshim_dd_fb(long, long, long); extern void vkshim_dd_
 lines.append("extern long vkshim_cap_image(long, long); extern long vkshim_cap_rp(long, long); extern void vkshim_cap_after(long);")
 lines.append("typedef void (*vkshim_f8v)(long, long, long, long, long, long, long, long);")
 lines.append("typedef long (*vkshim_f3)(long, long, long);")
+lines.append("extern int vkshim_pace_on(void); extern void vkshim_pace_lock(void); extern void vkshim_pace_unlock(void);")
+lines.append("extern void vkshim_pace_flush(void); extern void vkshim_pace_device_gone(void *);")
 lines.append("typedef long (*vkshim_f4)(long, long, long, long);")
 lines.append("extern long vkshim_sgsr_images(long, long, long, long, vkshim_f4);")
 lines.append("extern long vkshim_res_caps(long, long, long, vkshim_f3);")
@@ -341,11 +348,23 @@ for i, n in enumerate(names):
         if n in DIAGPOST:
             lines.append("    %s;" % DIAGPOST[n])
         lines.append("}")
+    elif n == "vkDestroyDevice":
+        lines.append("__attribute__((visibility(\"default\"))) void %s(long a0, long a1) {" % n)
+        lines.append("    vkshim_pace_device_gone((void *)a0);")
+        lines.append("    ((vkshim_f2v)(vkshim_table[%d] == (void *)vkshim_missing ? vkshim_fb[%d] : vkshim_table[%d]))(a0, a1);" % (i, i, i))
+        lines.append("}")
     elif n in wrapped_set:
         lines.append("__attribute__((visibility(\"default\"))) long %s(long a0, long a1, long a2, long a3, long a4, long a5, long a6, long a7) {" % n)
         if n in DIAGR:
             lines.append("    %s;" % DIAGR[n])
-        lines.append("    long r = ((vkshim_f8)vkshim_table[%d])(a0, a1, a2, a3, a4, a5, a6, a7);" % i)
+        if n in PACE_LOCK:
+            lines.append("    vkshim_pace_lock();")
+        if n in PACE_FLUSH:
+            lines.append("    vkshim_pace_flush();")
+        call = "(vkshim_table[%d] == (void *)vkshim_missing && vkshim_fb[%d] ? vkshim_fb[%d] : vkshim_table[%d])" % (i, i, i, i) if n in PACE else "vkshim_table[%d]" % i
+        lines.append("    long r = ((vkshim_f8)%s)(a0, a1, a2, a3, a4, a5, a6, a7);" % call)
+        if n in PACE_LOCK:
+            lines.append("    vkshim_pace_unlock();")
         if n in DIAGP:
             lines.append("    %s;" % DIAGP[n])
         lines.append("    vkshim_after(%d, (int)r, %d);" % (i, COUNTED.get(n, 0)))
@@ -370,7 +389,7 @@ lines.append("__attribute__((visibility(\"default\"))) void *vkGetInstanceProcAd
 lines.append("__attribute__((visibility(\"default\"))) void *vkGetDeviceProcAddr(long, const char *);")
 lines.append("static void *const vkshim_wrap[VKSHIM_COUNT] = {")
 for n in names:
-    lines.append("    %s," % ("(void *)" + n if (n in wrapped_set or n in PROC or n in SPOOF or n in CAS_HOOK or n in HOOKV) else "0"))
+    lines.append("    %s," % ("(void *)" + n if (n in wrapped_set or n in PROC or n in SPOOF or n in CAS_HOOK or n in HOOKV or n == "vkDestroyDevice") else "0"))
 lines.append("};")
 # In light mode the wrappers that only count, log or take diagnostics are not handed out at all: the game gets the
 # driver's own function and calls it directly, with nothing of ours in between. 1 = always pass through in light
@@ -384,7 +403,9 @@ def _hooktext(h):
 CAPNEED = {n for d in (DIAGV, DIAGR, DIAGP, DIAGPOST) for n, h in d.items() if "vkshim_dd_" in _hooktext(h) or "vkshim_cap_" in _hooktext(h)}
 lines.append("static const unsigned char vkshim_pass[VKSHIM_COUNT] = {")
 for n in names:
-    if n in KEEP or not (n in wrapped_set or n in HOOKV):
+    if n in PACE:
+        v = 5
+    elif n in KEEP or not (n in wrapped_set or n in HOOKV):
         v = 0
     elif n in DD_ONLY:
         v = 3
@@ -414,11 +435,13 @@ lines.append("    static int light = -1, drs = -1, dd = 0;")
 lines.append("    if (light < 0) { dd = vkshim_dd_on(); light = vkshim_is_light() && !vkshim_dd_diag(); drs = vkshim_drs_on(); }")
 lines.append("    for (int i = 0; i < VKSHIM_COUNT; i++)")
 lines.append("        if (vkshim_wrap[i] && !strcmp(n, vkshim_names[i])) {")
-lines.append("            if (light && vkshim_pass[i] && !(vkshim_pass[i] == 2 && drs) && !(vkshim_pass[i] >= 3 && dd)) return real;   /* light mode: no wrapper in between (depth capture alone keeps only its own) */")
+lines.append("            const int pace = vkshim_pass[i] == 5 && vkshim_pace_on();")
+lines.append("            if (light && vkshim_pass[i] && !(vkshim_pass[i] == 2 && drs) && !((vkshim_pass[i] == 3 || vkshim_pass[i] == 4) && dd) && !pace) return real;   /* light mode: no wrapper in between (depth capture and pacing keep only their own) */")
 lines.append("            if (vkshim_pass[i] == 3 && !dd) return real;   /* only the depth diagnostic needs this one */")
 lines.append("            /* the system loader does not export every function (extensions, newer core ones); our wrapper would jump to")
 lines.append("             * nothing. Hand out the driver's own function for those. */")
 lines.append("            if (vkshim_table[i] == (void *)vkshim_missing) {")
+lines.append("                if (pace) { vkshim_fb[i] = real; return vkshim_wrap[i]; }   /* the queue lock must not be bypassed */")
 lines.append("                static volatile int logged;")
 lines.append("                if (logged < 12) { logged++; __android_log_print(ANDROID_LOG_INFO, \"GuestHost\", \"vkshim: %s is not exported by the loader, using the driver's own\", n); }")
 lines.append("                if (!strcmp(n, \"vkGetPhysicalDeviceSurfaceCapabilities2KHR\")) { vkshim_fb[i] = real; return vkshim_wrap[i]; }   /* hooked: hide the surface rotation */")

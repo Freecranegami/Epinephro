@@ -22,6 +22,7 @@
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GuestHost", __VA_ARGS__)
 extern void *vkshim_real_proc(const char *name);
+#include "pacer.h"
 extern int vkshim_sgsr_create(long, long, long, long, long (*)(long, long, long, long, long, long, long, long), long *);
 extern int vkshim_sgsr_present(long, long, long (*)(long, long), long *);
 extern int vkshim_sgsr_destroy(long, long, long, void (*)(long, long, long, long));
@@ -520,6 +521,7 @@ long vkshim_cas_create(long device, long pci, long palloc, long psc, cas_f8 real
         /* the recorder copies the picture out of the swapchain's images: they must allow it (only when recording is switched on for this game) */
         if (vkshim_rec_wanted() && !(opq.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) { opq.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT; pci = (long)&opq; recUsage = 1; }
     }
+    vkshim_pace_flush();             /* nothing may still be presenting to a swapchain this one replaces */
     { long sr; if (vkshim_sgsr_create(device, pci, palloc, psc, real, &sr)) return sr; }
     if ((cas_strength() <= 0.0f && !fxaa_on()) || !pci || !psc || !cas_fn_init()) {
         long used = pci;
@@ -587,7 +589,12 @@ static void pace_frame(void) {
 }
 
 static cas_f2 g_real_present;
-static long rec_wrap(long queue, long ppi) { return vkshim_rec_present(queue, ppi, g_real_present); }
+static long rec_wrap(long queue, long ppi) {
+    vkshim_pace_lock();
+    long r = vkshim_rec_present(queue, ppi, g_real_present);
+    vkshim_pace_unlock();
+    return r;
+}
 
 long vkshim_cas_present(long queue, long ppi, cas_f2 real0) {
     g_real_present = real0;
@@ -606,7 +613,9 @@ long vkshim_cas_present(long queue, long ppi, cas_f2 real0) {
                 VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = pi->waitSemaphoreCount,
                     .pWaitSemaphores = pi->pWaitSemaphores, .pWaitDstStageMask = stages, .commandBufferCount = 1,
                     .pCommandBuffers = &c->cmds[idx], .signalSemaphoreCount = 1, .pSignalSemaphores = &c->sems[idx] };
+                vkshim_pace_lock();
                 VkResult sr = F.QueueSubmit((VkQueue)queue, 1, &si, VK_NULL_HANDLE);
+                vkshim_pace_unlock();
                 if (sr == VK_SUCCESS) {
                     VkPresentInfoKHR p2 = *pi;
                     p2.waitSemaphoreCount = 1;
@@ -624,6 +633,7 @@ long vkshim_cas_present(long queue, long ppi, cas_f2 real0) {
 }
 
 void vkshim_cas_destroy(long device, long swapchain, long palloc, cas_f4v real) {
+    vkshim_pace_flush();
     vkshim_rec_destroyed(swapchain);
     if (vkshim_sgsr_destroy(device, swapchain, palloc, real)) return;
     Cas *c = swapchain ? find((VkSwapchainKHR)swapchain) : NULL;

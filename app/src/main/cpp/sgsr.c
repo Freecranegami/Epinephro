@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <errno.h>
+#include "pacer.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GuestHost", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "GuestHost", __VA_ARGS__)
@@ -1150,7 +1151,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     rci.flags = 0;
     rci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (vkshim_rec_wanted() ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0);   /* the recorder copies from these */
     if (c->lg) {                                           /* one image more per generated frame shown next to the game's */
-        rci.minImageCount = ci.minImageCount + (uint32_t)lg_frames();
+        rci.minImageCount = ci.minImageCount + (uint32_t)lg_frames() + (vkshim_pace_on() ? 1u : 0u);   /* paced frames are held a little longer */
         if (caps.maxImageCount && rci.minImageCount > caps.maxImageCount) rci.minImageCount = caps.maxImageCount;
     }
     VkSwapchainKHR sc = VK_NULL_HANDLE;
@@ -1302,7 +1303,14 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
             } else if (c->lgq != (VkQueue)queue) { LOGI("lsfg: off, the game presents from another queue"); c->lgbad = 1; }
             lg = c->lg && !c->lgbad;
         }
+        /* Paced: the presents are handed to the pacer's thread. Not when the game chains something to its present (an id it
+         * will wait for, a fence): that has to go out as it is, so this one is presented here as before. */
+        int paced = lg && vkshim_pace_on() && !pi->pNext;
+        if (paced) vkshim_pace_wait(); else vkshim_pace_flush();
         if (lg && lg_zerofg()) frame_cap();
+        struct vkshim_pace_job job; memset(&job, 0, sizeof job);
+        job.queue = (VkQueue)queue; job.swapchain = c->sc; job.present = real;
+        vkshim_pace_lock();
         if (c->epi) {
             if (!c->epiUp) {
                 c->epiUp = 1;
@@ -1330,16 +1338,22 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
                     if (c->fidx == 0) break;                /* nothing to show between a first frame and nothing */
                     uint32_t j = 0;
                     VkSemaphore as = c->acq[c->acqn++ % c->n];
+                    vkshim_pace_unlock();                   /* the image wanted here may be one the pacer has yet to present */
                     VkResult ar = F.AcquireNextImageKHR(c->dev, c->sc, 100000000ull, as, VK_NULL_HANDLE, &j);
+                    vkshim_pace_lock();
                     if ((ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) && j < c->n) {
                         VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
                         VkSubmitInfo sg = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &as,
                             .pWaitDstStageMask = &ws, .commandBufferCount = 1, .pCommandBuffers = &c->cmdg[j],
                             .signalSemaphoreCount = 1, .pSignalSemaphores = &c->semg[j] };
                         if (F.QueueSubmit((VkQueue)queue, 1, &sg, VK_NULL_HANDLE) == VK_SUCCESS) {
-                            VkPresentInfoKHR pg = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &c->semg[j],
-                                .swapchainCount = 1, .pSwapchains = &c->sc, .pImageIndices = &j };
-                            real(queue, (long)&pg);
+                            if (paced && job.count < VKSHIM_PACE_MAX - 1) {
+                                job.image[job.count] = j; job.wait[job.count] = c->semg[j]; job.count++;
+                            } else {
+                                VkPresentInfoKHR pg = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &c->semg[j],
+                                    .swapchainCount = 1, .pSwapchains = &c->sc, .pImageIndices = &j };
+                                real(queue, (long)&pg);
+                            }
                             if (c->fidx == 1 || c->fidx == 300) LOGI("lsfg: generated frame %lu shown (image %u)", c->fidx, j);
                         } else { LOGE("lsfg: off, the generated frame's submit failed"); c->lgbad = 1; }
                     } else {
@@ -1354,9 +1368,26 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
             p2.pWaitSemaphores = &c->sem[idx];
             unsigned long k = ++c->presents;
             if (k == 1 || k == 2 || k == 300) LOGI("sgsr: frame %lu upscaled (image %u)", k, idx);
+            if (paced) {
+                job.image[job.count] = idx; job.wait[job.count] = c->sem[idx]; job.count++;
+                if (vkshim_pace_push(c->dev, &job) == 0) {
+                    vkshim_pace_unlock();
+                    *res = vkshim_pace_error();             /* 0, or what an earlier paced present came back with */
+                    if (pi->pResults) pi->pResults[0] = (VkResult)*res;
+                    return 1;
+                }
+                LOGE("lsfg: pacing is off for this frame (the pacer could not take it)");
+                for (uint32_t i = 0; i + 1 < job.count; i++) {
+                    VkPresentInfoKHR pg = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &job.wait[i],
+                        .swapchainCount = 1, .pSwapchains = &c->sc, .pImageIndices = &job.image[i] };
+                    real(queue, (long)&pg);
+                }
+            }
             *res = real(queue, (long)&p2);
+            vkshim_pace_unlock();
             return 1;
         }
+        vkshim_pace_unlock();
         LOGI("sgsr: off, the upscale submit failed (%d)", (int)sr);
         c->failed = 1;
     }
