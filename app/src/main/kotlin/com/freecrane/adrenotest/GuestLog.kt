@@ -31,6 +31,11 @@ object GuestLog {
         "native-open access(", "native-open stat("
     )
 
+    // lines made for tracking down one particular problem: only in a Detailed log
+    private val detailTokens = listOf("diag: ", "reflect ", "asset packs: call", "asset packs: location", "location factories", "snap[",
+        "native-asset", "crash-mem", "crash-regs", "crash-code", "crash-match", "crash-recent", "crash-info", "read-fix",
+        "probe ", "play probe", "ctx probe", "pack report")
+
     // what the game asks about the device: always shown first, never cut
     private val identityTokens = listOf("native-hw", "native-prop", "native-gl", "vkshim: GPU", "vkshim: driver", "GPU spoof", "tweaks:", "turnip env", "cas:", "epifx:", "epishaders:", "display:", "pad:", "sgsr:", "fxaa:", "resolution:", "lsfg:", "winfg:", "driver in use", "file hooks", "native-model", "depthdiag:")
 
@@ -71,7 +76,7 @@ object GuestLog {
             }
         } catch (t: Throwable) { sb.append("(not available: $t)\n") }
         // the game's own crash reporter (GTA San Andreas mod loader) writes a backtrace into its data folder
-        try {
+        if (lastLevel(ctx) == 2) try {
             val now = System.currentTimeMillis()
             val f = java.io.File(ctx.filesDir, "guests").listFiles()?.map { java.io.File(it, "ext/data/aml_crashlog.txt") }
                 ?.filter { it.exists() && now - it.lastModified() < 15 * 60_000 }?.maxByOrNull { it.lastModified() }
@@ -106,34 +111,45 @@ object GuestLog {
     fun logFile(): File = File(logDir(), "latestguestlog.txt")
     fun ensureFolder(): Boolean = try { logDir().let { it.isDirectory || it.mkdirs() } } catch (t: Throwable) { false }
 
-    fun save(text: String): Boolean = try {
+    // every game keeps its own last log
+    fun gameFile(id: String): File = File(logDir(), "games/" + id.replace(Regex("[^A-Za-z0-9_.@-]"), "_") + ".txt")
+    private fun marker(ctx: Context) = File(ctx.filesDir, "guest-log.game")
+    fun launched(ctx: Context, id: String, level: Int) { try { marker(ctx).writeText("$id\n$level") } catch (t: Throwable) { } }
+    private fun lastGame(ctx: Context): String? = try { marker(ctx).readLines().firstOrNull()?.ifEmpty { null } } catch (t: Throwable) { null }
+    private fun lastLevel(ctx: Context): Int = try { marker(ctx).readLines()[1].toInt() } catch (t: Throwable) { Tweaks.logLevel(ctx) }
+
+    fun save(text: String, id: String? = null): Boolean = try {
         if (!ensureFolder()) false else {
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
             val tmp = File(logDir(), "latestguestlog.tmp")
             tmp.writeText("[saved $stamp]\n$text")
             if (!tmp.renameTo(logFile())) { logFile().writeText(tmp.readText()); tmp.delete() }
+            if (id != null) { gameFile(id).parentFile?.mkdirs(); logFile().copyTo(gameFile(id), overwrite = true) }
             true
         }
     } catch (t: Throwable) { false }
 
     // withExit = false in the game process (the exit record there is the previous run's, and it is cheaper)
-    fun saveLatest(ctx: Context, withExit: Boolean = true): Boolean = save(if (withExit) read(ctx) else readLog(ctx))
+    fun saveLatest(ctx: Context, withExit: Boolean = true): Boolean = save(if (withExit) read(ctx) else readLog(ctx), lastGame(ctx))
 
     // the app's own screen: save when the game's raw log is newer than the saved one
     fun saveIfNewer(ctx: Context) {
         try {
-            val raw = GuestLogFile.file(ctx)
-            if (!raw.exists() || raw.length() == 0L) return
-            val out = logFile()
-            if (out.exists() && out.lastModified() >= raw.lastModified()) return
-            saveLatest(ctx, true)
+            val id = lastGame(ctx) ?: return
+            val changed = maxOf(GuestLogFile.file(ctx).lastModified(), marker(ctx).lastModified())
+            val out = gameFile(id)
+            if (out.exists() && out.lastModified() >= changed) return
+            // Light mode keeps no log file: take what the phone's log still has, if the launch is still in it
+            val text = read(ctx)
+            if (text.contains("GuestHost: launch step 1")) save(text, id)
         } catch (t: Throwable) { }
     }
 
     private fun readLog(ctx: Context): String {
         val saved = GuestLogFile.file(ctx)
+        // a file older than the last launch is from an earlier game (Light mode writes none)
         val fromFile = try {
-            if (saved.exists() && saved.length() > 0) saved.readText() else null
+            if (saved.exists() && saved.length() > 0 && saved.lastModified() >= marker(ctx).lastModified()) saved.readText() else null
         } catch (e: Throwable) { null }
         val raw = if (fromFile != null && fromFile.contains("GuestHost: launch step 1")) fromFile else try {
             val p = ProcessBuilder(
@@ -148,7 +164,9 @@ object GuestLog {
         }
         val lines = raw.lines()
         val start = lines.indexOfLast { it.contains("GuestHost: launch step 1") }
-        val tail = if (start >= 0) lines.subList(start, lines.size) else lines.takeLast(300)
+        val level = lastLevel(ctx)
+        val tail = (if (start >= 0) lines.subList(start, lines.size) else lines.takeLast(300))
+            .filter { l -> level == 2 || detailTokens.none { l.contains(it) } }
 
         val kept = ArrayList<String>()
         for (l in tail) {
@@ -210,7 +228,9 @@ object GuestLog {
                 " (that launch started at ${m.groupValues[1]}, " + (if (mins < 1) "less than a minute ago" else if (mins < 120) "$mins min ago" else "${mins / 60} h ago") + ")"
             }
         } catch (e: Throwable) { "" }
-        val header = if (start >= 0) "[log since the last game launch$launchedAt, from the $source]"
+        val version = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (t: Throwable) { "?" }
+        val about = "[Epinephro $version, ${lastGame(ctx) ?: "no game yet"}, diagnostics: ${Tweaks.logLevels[level.coerceIn(0, 2)]}]\n"
+        val header = about + if (start >= 0) "[log since the last game launch$launchedAt, from the $source]"
                      else "[no game launch found, showing the recent log, from the $source]"
         val idBlock = "--- device identity: what the game read and what it was told ---\n" +
             (if (identity.isEmpty()) "(nothing logged)\n" else identity.joinToString("\n") + "\n") + "--- end of identity ---\n" + featureBlock + perfBlock + diagBlock
@@ -227,16 +247,24 @@ object GuestLog {
                else text.take(3000 + idBlock.length) + "\n...[cut]...\n" + text.takeLast(18000)
     }
 
-    fun copy(activity: Activity, out: TextView) {
+    // id = null: the last game launched. Another game's button gets the log saved after that game's last run.
+    fun copy(activity: Activity, out: TextView, id: String? = null) {
         out.text = "Reading game log..."
         Thread {
-            val text = read(activity)
+            val last = lastGame(activity)
+            val stored = if (id != null && id != last) (try { gameFile(id).readText() } catch (t: Throwable) { null }) else null
+            if (id != null && id != last && stored == null) {
+                activity.runOnUiThread { out.text = "No log saved for this game yet. Start it, come back, and tap again." }
+                return@Thread
+            }
+            val text = stored ?: read(activity)
             activity.runOnUiThread {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("game log", text))
-                val saved = save(text)
+                val saved = stored != null || save(text, id ?: last)
+                val where = gameFile(id ?: last ?: "game").let { "Epinephro/logs/games/" + it.name }
                 out.text = "Copied ${text.length} characters of the game log" +
-                    (if (saved) " and saved it to Epinephro/logs/latestguestlog.txt on the phone's storage" else " (could not save the file: allow storage access for Epinephro)") + ". " +
+                    (if (saved) " (it is also saved as $where on the phone's storage)" else " (could not save the file: allow storage access for Epinephro)") + ". " +
                     "Preview of the end:\n\n" + text.takeLast(1500)
             }
         }.start()

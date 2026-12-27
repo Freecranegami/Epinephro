@@ -666,13 +666,6 @@ class MainActivity : Activity() {
                    else "Focus guard OFF: the game is told when it loses focus. Applies the next time the game starts."
     }
 
-    private fun toggleLight(out: TextView) {
-        val on = !Tweaks.light(this)
-        Tweaks.setLight(this, on)
-        out.text = if (on) "Light mode ON: diagnostics are off and the shim stays out of the game's way (the Guest log will have little in it). Applies the next time the game starts."
-                   else "Light mode OFF: full diagnostics and Guest log, slightly more CPU use. Applies the next time the game starts."
-    }
-
     private fun toggleDepthCap(out: TextView) {
         val on = !Tweaks.depthCap(this)
         Tweaks.setDepthCap(this, on)
@@ -1734,10 +1727,9 @@ class MainActivity : Activity() {
             action(g, "CPU spoof", GpuSpoof.cpus[GpuSpoof.cpuIndex(this)].label + ". The game reads this chip's name; speed is unchanged") { chooseCpu(outView) }
             action(g, "Device spoof", GpuSpoof.devices[GpuSpoof.deviceIndex(this)].label + ". The game sees this phone model; also sets the matching GPU and CPU") { chooseDevice(outView) }
         }
-        advanced(b, "driver", "Environment variables, light mode, GPU trace") { g ->
+        advanced(b, "driver", "Environment variables, GPU trace") { g ->
             action(g, if (Drivers.isMali()) "Driver environment variables (PANVK_* for PanVK; TU_* is Adreno)" else "Turnip environment variables", Tweaks.tuExtra(this).lines().count { it.contains('=') }.let { if (it == 0) "None" else "$it set" }) { editTurnipEnv(outView) }
-            toggle(g, "Light mode", "Leaves out Epinephro's logging hooks, so the game calls the driver directly. Turn it off to record a Guest log for a bug report", { Tweaks.light(this) }) { toggleLight(outView) }
-            toggle(g, ad("GPU command trace (experimental)"), "Records what the GPU driver asks the kernel to do, to compare Turnip with the Qualcomm driver. Needs Light mode OFF", { Tweaks.kgslTrace(this) }) { toggleKgslTrace(outView) }
+            toggle(g, ad("GPU command trace (experimental)"), "Records what the GPU driver asks the kernel to do, to compare Turnip with the Qualcomm driver. Needs Diagnostics set above Light", { Tweaks.kgslTrace(this) }) { toggleKgslTrace(outView) }
         }
         group(b, "Cache") { addCaches(it) }
     }
@@ -1830,6 +1822,7 @@ class MainActivity : Activity() {
         Category("pad", "Controls", R.drawable.ic_cat_pad),
         Category("overlay", "Overlay and recording", R.drawable.ic_cat_overlay),
         Category("driver", "Driver and compatibility", R.drawable.ic_cat_driver),
+        Category("diagnostics", "Diagnostics", R.drawable.ic_cat_diagnostics),
         Category("manage", "Manage game", R.drawable.ic_cat_manage))
 
     // what a category is currently set to, shown under its name
@@ -1846,6 +1839,7 @@ class MainActivity : Activity() {
         "pad" -> if (Pad.on(this)) "On-screen controller on" else "On-screen controller off"
         "overlay" -> "Overlay " + (if (PerfOverlay.enabled(this)) "on" else "off") + " · Recorder " + (if (Recorder.enabled(this)) "on" else "off")
         "driver" -> (try { Drivers.list(this).firstOrNull { it.id == Drivers.currentId(this) }?.label } catch (t: Throwable) { null }) ?: "System driver"
+        "diagnostics" -> Tweaks.logLevels[Tweaks.logLevel(this)] + " logging"
         else -> "Name, files, shortcut, reset, remove"
     }
 
@@ -1893,7 +1887,16 @@ class MainActivity : Activity() {
             "pad" -> addPad(box)
             "overlay" -> addOverlay(box)
             "driver" -> addDriver(box)
+            "diagnostics" -> addDiagnostics(box, pkg)
             "manage" -> if (pkg != null) addManage(box, pkg)
+        }
+    }
+
+    private fun addDiagnostics(box: LinearLayout, pkg: String?) {
+        group(box, "Logging") { g ->
+            choices(g, "Level", "Light records almost nothing and costs the least. Normal keeps a guest log with errors and what each feature did. Detailed adds deep tracing, for when a bug report asks for it. Applies the next time the game starts.",
+                Tweaks.logLevels, Tweaks.logLevel(this)) { Tweaks.setLogLevel(this, it) }
+            if (pkg != null) command(g, "Guest log", "Copies this game's last log: send it when something is wrong") { GuestLog.copy(this, outView, pkg) }
         }
     }
 
@@ -2045,6 +2048,7 @@ class MainActivity : Activity() {
     }
 
     private fun diagPage(box: LinearLayout) {
+        addDiagnostics(box, null)
         header(box, "Tests")
         command(box, "Probe: system driver", null) { runProbe(false, outView) }
         command(box, "Probe: custom driver", null) { runProbe(true, outView) }
@@ -2548,7 +2552,7 @@ class MainActivity : Activity() {
             val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { setMargins(dp(12), 0, dp(12), 0) } }
             addView(drawerItem("Games", "games"), lp())
             addView(drawerHeader("Default settings"))
-            for (c in categories) if (c.id != "manage") addView(drawerItem(c.title, c.id), lp())
+            for (c in categories) if (c.id != "manage" && c.id != "diagnostics") addView(drawerItem(c.title, c.id), lp())
             addView(drawerHeader("More"))
             addView(drawerItem("Appearance", "appearance"), lp())
             addView(drawerItem("Tools and logs", "tools"), lp())

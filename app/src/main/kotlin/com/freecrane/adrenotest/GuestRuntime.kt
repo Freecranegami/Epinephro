@@ -102,6 +102,8 @@ object GuestRuntime {
         Prefs.scope = id                  // this game's own settings, with the defaults behind them
         Overrides.apply(app, id)          // "Override files": same-named files in the game's folders are replaced first
         Log.i(TAG, "settings: ${id} (${Prefs.gameOnly(app, id).all.size} of its own)")
+        GuestLog.launched(app, id, Tweaks.logLevel(app))
+        GuestDownloads.resume(app, id)
         GpuSpoof.apply(app)
         Tweaks.apply(app)
         PerfLog.start(app, try { Drivers.active(app).label } catch (t: Throwable) { "?" })

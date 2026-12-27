@@ -17,12 +17,18 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
 
     // PendingIntent.get*() hands the context's package name to the system as "the sender", and the system only accepts the
     // caller's real one (ours): a game's notification buttons otherwise die with "not allowed to send as package".
+    private val uidChecked = arrayOf("android.app.AlarmManager", "android.app.DownloadManager", "android.location.LocationManager",
+        "android.content.pm.ShortcutManager", "android.media.AudioManager", "android.media.session.MediaSession",
+        "android.media.session.MediaSessionManager", "android.app.usage.UsageStatsManager")
+
     override fun getPackageName(): String {
         // The same goes for a toast's window: with the game's name Android throws "Package ... not in UID" and the game dies.
         val st = Throwable().stackTrace
         for (i in 0 until minOf(st.size, 10)) {
             val c = st[i].className
             if ((c == "android.app.PendingIntent" && i < 5) || c.startsWith("android.widget.Toast")) return HostApp.instance.packageName
+            // Same check in these system services: they send this name along, and Android refuses one that isn't ours.
+            if (i < 6 && uidChecked.any { c == it || c.startsWith("$it\$") }) return HostApp.instance.packageName
         }
         return g.pkg
     }
@@ -84,7 +90,10 @@ class GuestContext(base: Context, private val g: GuestRuntime.Guest) : ContextWr
     override fun deleteSharedPreferences(name: String): Boolean =
         if (own()) super.deleteSharedPreferences(prefName(name)) else super.deleteSharedPreferences(name)
     override fun getExternalFilesDir(type: String?): java.io.File? =
-        if (own()) ext(if (type == null) "data/files" else "data/files/$type") else super.getExternalFilesDir(type)
+        if (!own()) super.getExternalFilesDir(type)
+        else if (Throwable().stackTrace.take(6).any { it.className == "android.app.DownloadManager\$Request" })
+            GuestDownloads.dirFor(super.getExternalFilesDir(null), ext("data/files"), g.id, type)
+        else ext(if (type == null) "data/files" else "data/files/$type")
     override fun getExternalFilesDirs(type: String?): Array<java.io.File> =
         if (own()) arrayOf(getExternalFilesDir(type)!!) else super.getExternalFilesDirs(type)
     override fun getExternalCacheDir(): java.io.File? = if (own()) ext("data/cache") else super.getExternalCacheDir()

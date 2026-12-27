@@ -101,7 +101,7 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
     override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
         GuestContext.install(activity)
         if (activity.javaClass.classLoader is GuestLoader) FocusGuard.install(activity)
-        if (activity.javaClass.classLoader is GuestLoader) { GuestInspect.dump(activity, false); GuestInspect.probePlay(activity); GuestInspect.reflectPlay(activity); GuestInspect.packReport(activity) }
+        if (activity.javaClass.classLoader is GuestLoader && Tweaks.detailed(activity)) { GuestInspect.dump(activity, false); GuestInspect.probePlay(activity); GuestInspect.reflectPlay(activity); GuestInspect.packReport(activity) }
     }
 
     // The older Unity launcher (GuestActivity) is our own class, so it needs the window tweaks as well.
@@ -115,7 +115,7 @@ private object GuestSwap : Application.ActivityLifecycleCallbacks {
         if (activity.javaClass.classLoader is GuestLoader) {
             Log.i("GuestHost", "game activity created: " + activity.javaClass.name)
             Tweaks.applyWindow(activity)
-            GuestInspect.dump(activity, true)
+            if (Tweaks.detailed(activity)) GuestInspect.dump(activity, true)
             activity.window.decorView.post {
                 val v = activity.window.decorView
                 Log.i("GuestHost", "resolution: game window is ${v.width}x${v.height}")

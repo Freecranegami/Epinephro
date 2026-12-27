@@ -933,6 +933,12 @@ Java_com_freecrane_adrenotest_Native_snapshot(JNIEnv *env, jobject thiz, jstring
 #define R_AARCH64_GLOB_DAT 1025
 #endif
 static int g_light = 0;
+/* LAS_DETAIL=1: the "Detailed" diagnostics level. Read once; the first call is made while the hooks are installed. */
+static int detail(void) {
+    static int d = -1;
+    if (d < 0) { const char *e = getenv("LAS_DETAIL"); d = e && *e == '1'; }
+    return d;
+}
 /* custom resolution (LAS_RES_W/H): the game is told its window is this size, and touch positions are scaled to match */
 static int g_resw = 0, g_resh = 0, g_realw = 0, g_realh = 0;
 static int32_t h_anw_w(ANativeWindow *w) {
@@ -1148,7 +1154,7 @@ static void oring_add(const char *fn, const char *name, long rv) {
     g_oring[i].rv = rv; g_oring[i].fn = fn;
 }
 static void fh_note(const char *fn, const char *p, int failed, int e, long rv) {
-    if (g_light) return;
+    if (g_light || (!detail() && !failed)) return;      /* Normal keeps only the failures */
     if (p && !failed && strchr(p, '/') && !fh_boring(p) && strcmp(fn, "access") && strcmp(fn, "stat") && strcmp(fn, "lstat") && strcmp(fn, "fstatat"))
         oring_add(fn, p, rv);
     if (!p || p[0] != '/') return;       /* shader-name lookups and the like are not paths */
@@ -1190,7 +1196,7 @@ static const char *fh_redirect(const char *p, char *buf, size_t n, int create) {
         int cpu = !strcmp(p, "/proc/cpuinfo");
         int gpu = !strncmp(p, "/sys/class/kgsl/", 16) && strstr(p, "gpu_model");
         if (cpu || gpu || !strncmp(p, "/sys/devices/soc", 16) || !strncmp(p, "/sys/class/kgsl/", 16) || !strncmp(p, "/sys/devices/system/cpu/", 24)) {
-            if (g_hw_logged < 80 && fh_first(p)) { g_hw_logged++; GLOG("native-hw open(%.200s)%s", p, (cpu || gpu) && g_fake[0] ? " [spoofed]" : ""); }
+            if (detail() && g_hw_logged < 80 && fh_first(p)) { g_hw_logged++; GLOG("native-hw open(%.200s)%s", p, (cpu || gpu) && g_fake[0] ? " [spoofed]" : ""); }
             if (g_fake[0]) {
                 const char *f = cpu ? "cpuinfo" : gpu ? "gpu_model" : NULL;
                 if (f) {
@@ -1253,7 +1259,7 @@ static DIR *h_opendir(const char *p) { RD(p, 0); DIR *r = opendir(p); int e = er
 static volatile int g_aam_logged = 0;
 static AAsset *h_aam_open(AAssetManager *m, const char *fn, int mode) {
     AAsset *r = AAssetManager_open(m, fn, mode);
-    if (g_light) return r;
+    if (g_light || !detail()) return r;
     if (fn && r) oring_add("asset", fn, (long)r);
     if (fn && g_aam_logged < 400) { g_aam_logged++; GLOG("native-asset open(%.200s) -> %p", fn, (void *)r); }
     return r;
@@ -1291,7 +1297,7 @@ static int h_spg(const char *name, char *value) {
         if (v && *v) sp = v;
     }
     static volatile int logged = 0;
-    if (logged < 60 && fh_first(name) && (sp || !strncmp(name, "ro.hardware", 11) || !strncmp(name, "ro.board", 8) || !strncmp(name, "ro.soc", 6) || !strncmp(name, "ro.product", 10) || strstr(name, "chip") || strstr(name, "gpu") || strstr(name, "soc"))) {
+    if (detail() && logged < 60 && fh_first(name) && (sp || !strncmp(name, "ro.hardware", 11) || !strncmp(name, "ro.board", 8) || !strncmp(name, "ro.soc", 6) || !strncmp(name, "ro.product", 10) || strstr(name, "chip") || strstr(name, "gpu") || strstr(name, "soc"))) {
         logged++;
         GLOG("native-prop %s = \"%.60s\"%s%.60s", name, r > 0 ? value : "", sp ? " -> " : "", sp ? sp : "");
     }
@@ -1308,7 +1314,7 @@ static const unsigned char *h_glGetString(unsigned name) {
     const unsigned char *r = real ? real(name) : NULL;
     const char *sp = name == 0x1F01 ? getenv("LAS_GL_RENDERER") : name == 0x1F00 ? getenv("LAS_GL_VENDOR") : NULL;
     static volatile int logged = 0;
-    if (name >= 0x1F00 && name <= 0x1F02 && logged < 12 && fh_first(name == 0x1F01 ? "gl-r" : name == 0x1F00 ? "gl-v" : "gl-ver")) {
+    if (name >= 0x1F00 && name <= 0x1F02 && logged < 12 && detail() && fh_first(name == 0x1F01 ? "gl-r" : name == 0x1F00 ? "gl-v" : "gl-ver")) {
         logged++;
         GLOG("native-gl glGetString(0x%x) = \"%.80s\"%s%.80s", name, r ? (const char *)r : "(null)", sp && *sp ? " -> " : "", sp && *sp ? sp : "");
     }
@@ -1654,6 +1660,7 @@ Java_com_freecrane_adrenotest_Native_installFileHooks(JNIEnv *env, jobject thiz,
     GLOG("file hooks: Android/data and Android/obb of %s -> %s; fake dir %s", g_pkg, g_ext, g_fake);
     { const char *lt = getenv("LAS_LIGHT"); g_light = (lt && *lt == '1'); }
     { const char *rw = getenv("LAS_RES_W"), *rh = getenv("LAS_RES_H"); g_resw = rw ? atoi(rw) : 0; g_resh = rh ? atoi(rh) : 0; { const char *kp = getenv("LAS_KEEP"); g_keep = (kp && *kp == '1'); } if (g_resw <= 0 || g_resh <= 0) g_resw = g_resh = 0; }
+    detail();   /* cache it here: the crash handler must not call getenv */
     if (!g_light) errpipe_install();
     GLOG("file hooks: light mode %s", g_light ? "ON (diagnostics off)" : "off");
     pthread_t t;
@@ -1718,7 +1725,7 @@ static void crash_handler(int sig, siginfo_t *si, void *ctx) {
             return;
         }
     }
-    if (base && pc >= base && pc < base + 0x6000000 && !g_crash_done) {
+    if (detail() && base && pc >= base && pc < base + 0x6000000 && !g_crash_done) {
         g_crash_done = 1;
         GLOG("crash-info sig=%d code=%d addr=%p tid=%d pc=librdr+0x%lx lr=librdr+0x%lx sp=%p base=%p",
              sig, si->si_code, si->si_addr, (int)gettid(), (unsigned long)(pc - base),

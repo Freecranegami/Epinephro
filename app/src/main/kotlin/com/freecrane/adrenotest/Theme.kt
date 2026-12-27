@@ -108,7 +108,7 @@ object Theme {
         "epishaders", "effects" -> PINK to ORANGE
         "frame generation" -> CYAN to VIOLET
         "virtual gamepad", "controls" -> GREEN to CYAN
-        "device" -> BLUE to VIOLET
+        "device", "diagnostics" -> BLUE to VIOLET
         "driver", "driver and compatibility" -> BLUE to VIOLET
         "overlay and recording" -> ORANGE to PINK
         "games", "game", "manage game", "appearance", "override", "licences" -> chosen.seed to chosen.partner

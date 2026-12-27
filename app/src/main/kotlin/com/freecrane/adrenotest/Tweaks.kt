@@ -10,8 +10,13 @@ import android.util.Log
 object Tweaks {
     private const val PREFS = "las"
 
-    fun light(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("light_mode", true)   // on by default: diagnostics cost CPU on every call
-    fun setLight(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("light_mode", on).commit() }
+    // Diagnostics level: 0 Light (the default: diagnostics cost CPU on every call), 1 Normal, 2 Detailed.
+    // Without a choice, the old "Light mode" switch decides: on = Light, off = everything, as it did then.
+    val logLevels = listOf("Light", "Normal", "Detailed")
+    fun logLevel(ctx: Context): Int = Prefs.get(ctx).let { p -> p.getInt("log_level", if (p.getBoolean("light_mode", true)) 0 else 2) }
+    fun setLogLevel(ctx: Context, v: Int) { Prefs.get(ctx).edit().putInt("log_level", v).commit() }
+    fun light(ctx: Context): Boolean = logLevel(ctx) == 0
+    fun detailed(ctx: Context): Boolean = logLevel(ctx) == 2
     fun depthCap(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("depth_cap", false) || Epi.needsDepth(ctx)
     fun depthHalf(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("depth_half", false)
     fun setDepthHalf(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("depth_half", on).commit() }
@@ -249,6 +254,7 @@ object Tweaks {
         try {
             val l = light(ctx)
             Os.setenv("LAS_LIGHT", if (l) "1" else "0", true)
+            Os.setenv("LAS_DETAIL", if (detailed(ctx)) "1" else "0", true)
             applyTurnipEnv(ctx)
             val rw = resW(ctx); val rh = resH(ctx)
             Os.setenv("LAS_RES_W", if (rw > 0 && rh > 0) rw.toString() else "0", true)
