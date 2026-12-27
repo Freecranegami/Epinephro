@@ -14,11 +14,11 @@ object Theme {
     const val DARK = 1
     const val SYSTEM = 2
     @Volatile var mode = DARK
-    @Volatile var accent = 0
+    @Volatile var accent = 10
 
     // seed and partner make the pair used for the app's own fills; the last four colour the menu's selected entry
     class Accent(val name: String, val seed: Int, val partner: Int, val dark: Int, val lightStyle: Int,
-        val darkBox: Int, val darkOn: Int, val lightBox: Int, val lightOn: Int)
+        val darkBox: Int, val darkOn: Int, val lightBox: Int, val lightOn: Int, val plain: Boolean = false)
     val accents: List<Accent> = listOf(
         Accent("Purple", 0xFFD04CF2.toInt(), 0xFFFF9EDB.toInt(), R.style.ThemeOverlay_Epi_Accent_Purple_Dark, R.style.ThemeOverlay_Epi_Accent_Purple_Light, 0xFF4A2A5E.toInt(), 0xFFF6D8FF.toInt(), 0xFFF1DCFA.toInt(), 0xFF36004D.toInt()),
         Accent("Tangerine", 0xFFFF7A1A.toInt(), 0xFFFFB03A.toInt(), R.style.ThemeOverlay_Epi_Accent_Tangerine_Dark, R.style.ThemeOverlay_Epi_Accent_Tangerine_Light, 0xFF743400.toInt(), 0xFFFFDBC7.toInt(), 0xFFFFDBC7.toInt(), 0xFF321300.toInt()),
@@ -29,12 +29,18 @@ object Theme {
         Accent("Teal", 0xFF00A7B5.toInt(), 0xFF4DD9E6.toInt(), R.style.ThemeOverlay_Epi_Accent_Teal_Dark, R.style.ThemeOverlay_Epi_Accent_Teal_Light, 0xFF004F56.toInt(), 0xFF8DF1FF.toInt(), 0xFF8DF1FF.toInt(), 0xFF001F23.toInt()),
         Accent("Ocean", 0xFF1E7BFF.toInt(), 0xFF5CB0FF.toInt(), R.style.ThemeOverlay_Epi_Accent_Ocean_Dark, R.style.ThemeOverlay_Epi_Accent_Ocean_Light, 0xFF00458F.toInt(), 0xFFD6E3FF.toInt(), 0xFFD6E3FF.toInt(), 0xFF001B3F.toInt()),
         Accent("Indigo", 0xFF5A55F5.toInt(), 0xFF8F8BFF.toInt(), R.style.ThemeOverlay_Epi_Accent_Indigo_Dark, R.style.ThemeOverlay_Epi_Accent_Indigo_Light, 0xFF3830B7.toInt(), 0xFFE2DFFF.toInt(), 0xFFE2DFFF.toInt(), 0xFF0C006B.toInt()),
-        Accent("Rose", 0xFFF0489B.toInt(), 0xFFFF8CC6.toInt(), R.style.ThemeOverlay_Epi_Accent_Rose_Dark, R.style.ThemeOverlay_Epi_Accent_Rose_Light, 0xFF87005A.toInt(), 0xFFFFD8E7.toInt(), 0xFFFFD8E7.toInt(), 0xFF3D0025.toInt()))
+        Accent("Rose", 0xFFF0489B.toInt(), 0xFFFF8CC6.toInt(), R.style.ThemeOverlay_Epi_Accent_Rose_Dark, R.style.ThemeOverlay_Epi_Accent_Rose_Light, 0xFF87005A.toInt(), 0xFFFFD8E7.toInt(), 0xFFFFD8E7.toInt(), 0xFF3D0025.toInt()),
+        // "Default": purple on the untinted backgrounds. The saved choice is the place in this list, so new entries go at the end.
+        Accent("Default", 0xFFD04CF2.toInt(), 0xFFFF9EDB.toInt(), R.style.ThemeOverlay_Epi_Accent_Purple_Dark, R.style.ThemeOverlay_Epi_Accent_Purple_Light, 0xFF4A2A5E.toInt(), 0xFFF6D8FF.toInt(), 0xFFF1DCFA.toInt(), 0xFF36004D.toInt(), plain = true),
+        Accent("Slate", 0xFF607D9B.toInt(), 0xFF9BB5CF.toInt(), R.style.ThemeOverlay_Epi_Accent_Slate_Dark, R.style.ThemeOverlay_Epi_Accent_Slate_Light, 0xFF354A60.toInt(), 0xFFD3E4FB.toInt(), 0xFFD3E4FB.toInt(), 0xFF041D33.toInt()))
+    private const val DEFAULT_ACCENT = 10
+    // the order they are offered in
+    val accentOrder: List<Int> get() = listOf(DEFAULT_ACCENT) + accents.indices.filter { it != DEFAULT_ACCENT }
     private val chosen: Accent get() = accents[accent.coerceIn(0, accents.size - 1)]
     val seed: Int get() = chosen.seed
     @Volatile var mono = false      // the sections' own colours are replaced by the accent
-    private val surfaceDark = intArrayOf(R.style.ThemeOverlay_Epi_Surface_Purple_Dark, R.style.ThemeOverlay_Epi_Surface_Tangerine_Dark, R.style.ThemeOverlay_Epi_Surface_Ruby_Dark, R.style.ThemeOverlay_Epi_Surface_Gold_Dark, R.style.ThemeOverlay_Epi_Surface_Lime_Dark, R.style.ThemeOverlay_Epi_Surface_Emerald_Dark, R.style.ThemeOverlay_Epi_Surface_Teal_Dark, R.style.ThemeOverlay_Epi_Surface_Ocean_Dark, R.style.ThemeOverlay_Epi_Surface_Indigo_Dark, R.style.ThemeOverlay_Epi_Surface_Rose_Dark)
-    private val surfaceLight = intArrayOf(R.style.ThemeOverlay_Epi_Surface_Purple_Light, R.style.ThemeOverlay_Epi_Surface_Tangerine_Light, R.style.ThemeOverlay_Epi_Surface_Ruby_Light, R.style.ThemeOverlay_Epi_Surface_Gold_Light, R.style.ThemeOverlay_Epi_Surface_Lime_Light, R.style.ThemeOverlay_Epi_Surface_Emerald_Light, R.style.ThemeOverlay_Epi_Surface_Teal_Light, R.style.ThemeOverlay_Epi_Surface_Ocean_Light, R.style.ThemeOverlay_Epi_Surface_Indigo_Light, R.style.ThemeOverlay_Epi_Surface_Rose_Light)
+    private val surfaceDark = intArrayOf(R.style.ThemeOverlay_Epi_Surface_Purple_Dark, R.style.ThemeOverlay_Epi_Surface_Tangerine_Dark, R.style.ThemeOverlay_Epi_Surface_Ruby_Dark, R.style.ThemeOverlay_Epi_Surface_Gold_Dark, R.style.ThemeOverlay_Epi_Surface_Lime_Dark, R.style.ThemeOverlay_Epi_Surface_Emerald_Dark, R.style.ThemeOverlay_Epi_Surface_Teal_Dark, R.style.ThemeOverlay_Epi_Surface_Ocean_Dark, R.style.ThemeOverlay_Epi_Surface_Indigo_Dark, R.style.ThemeOverlay_Epi_Surface_Rose_Dark, 0, R.style.ThemeOverlay_Epi_Surface_Slate_Dark)
+    private val surfaceLight = intArrayOf(R.style.ThemeOverlay_Epi_Surface_Purple_Light, R.style.ThemeOverlay_Epi_Surface_Tangerine_Light, R.style.ThemeOverlay_Epi_Surface_Ruby_Light, R.style.ThemeOverlay_Epi_Surface_Gold_Light, R.style.ThemeOverlay_Epi_Surface_Lime_Light, R.style.ThemeOverlay_Epi_Surface_Emerald_Light, R.style.ThemeOverlay_Epi_Surface_Teal_Light, R.style.ThemeOverlay_Epi_Surface_Ocean_Light, R.style.ThemeOverlay_Epi_Surface_Indigo_Light, R.style.ThemeOverlay_Epi_Surface_Rose_Light, 0, R.style.ThemeOverlay_Epi_Surface_Slate_Light)
 
     // the theme overlay that gives Material controls (sliders, switches, dialog buttons) the colour whose first shade is `first`
     fun rolesFor(first: Int): Int {
@@ -58,9 +64,9 @@ object Theme {
             val p = prefs(ctx)
             // versions before 1.0 stored only a light switch; it carries over
             mode = p.getInt("ui_mode", if (p.getBoolean("ui_light", false)) LIGHT else DARK)
-            accent = p.getInt("ui_accent", 0).coerceIn(0, accents.size - 1)
+            accent = p.getInt("ui_accent", DEFAULT_ACCENT).coerceIn(0, accents.size - 1)
             mono = p.getBoolean("ui_mono", false)
-        } catch (t: Throwable) { mode = DARK; accent = 0; mono = false }
+        } catch (t: Throwable) { mode = DARK; accent = DEFAULT_ACCENT; mono = false }
         val night = ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         light = mode == LIGHT || (mode == SYSTEM && night != android.content.res.Configuration.UI_MODE_NIGHT_YES)
     }
@@ -71,7 +77,7 @@ object Theme {
         load(a)
         a.setTheme(styleRes())
         a.theme.applyStyle(if (light) chosen.lightStyle else chosen.dark, true)
-        a.theme.applyStyle((if (light) surfaceLight else surfaceDark)[accent], true)
+        if (!chosen.plain) a.theme.applyStyle((if (light) surfaceLight else surfaceDark)[accent], true)
         a.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
     }
     fun styleRes(): Int = if (light) R.style.Theme_Epi_Light else R.style.Theme_Epi_Dark
@@ -88,7 +94,7 @@ object Theme {
 
     // ----- surfaces and text (the dark ones are the app's original colours) -----
     // each carries a little of the accent (the same amounts as the Surface overlays in themes.xml)
-    private fun tint(base: Long, amount: Float) = mix(base.toInt(), chosen.seed, amount)
+    private fun tint(base: Long, amount: Float) = if (chosen.plain) base.toInt() else mix(base.toInt(), chosen.seed, amount)
     val bg: Int get() = if (light) tint(0xFFF2F3F7, 0.06f) else tint(0xFF101318, 0.06f)
     val bar: Int get() = if (light) tint(0xFFFFFFFF, 0.02f) else tint(0xFF171B22, 0.08f)
     val card: Int get() = if (light) tint(0xFFFFFFFF, 0.02f) else tint(0xFF1C212A, 0.09f)

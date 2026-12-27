@@ -45,7 +45,7 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/adrenotest.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Epinephro-dev.apk
       - name: Check the signing script with a throwaway key
         run: |
           export RELEASE_KEY_PASS=throwaway-only
@@ -54,7 +54,7 @@ jobs:
           keytool -genkeypair -keystore $t/k.p12 -storetype PKCS12 -alias epinephro -keyalg RSA -keysize 2048 -validity 2 -dname CN=Test -storepass:env RELEASE_KEY_PASS -keypass:env RELEASE_KEY_PASS
           "$apksigner" rotate --out $t/lineage --old-signer --ks app/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android \
             --new-signer --ks $t/k.p12 --ks-key-alias epinephro --ks-pass env:RELEASE_KEY_PASS
-          cp dist/adrenotest.apk $t/test.apk
+          cp dist/Epinephro-dev.apk $t/test.apk
           RELEASE_KEY_B64=$(base64 -w0 $t/k.p12) RELEASE_LINEAGE_B64=$(base64 -w0 $t/lineage) bash tools/sign_release.sh $t/test.apk
       - name: Backup download (zipped)
         uses: actions/upload-artifact@v4

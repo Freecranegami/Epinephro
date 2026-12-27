@@ -2213,6 +2213,9 @@ class MainActivity : Activity() {
         val items = ArrayList<android.view.View>()
         val fab = com.google.android.material.floatingactionbutton.FloatingActionButton(this).apply {
             setImageResource(R.drawable.ic_add); contentDescription = "Add"
+            // the accent at full strength: the theme's container shade all but disappears into the tinted background
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Theme.seed)
+            imageTintList = android.content.res.ColorStateList.valueOf(if (android.graphics.Color.luminance(Theme.seed) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
             // flat like the rest, at rest and while pressed
             compatElevation = 0f; compatPressedTranslationZ = 0f; compatHoveredFocusedTranslationZ = 0f
             stateListAnimator = null; elevation = 0f
@@ -2398,7 +2401,7 @@ class MainActivity : Activity() {
             c.orientation = LinearLayout.VERTICAL
             c.gravity = android.view.Gravity.START
             addRowTexts(c, "Accent colour", Theme.accents[Theme.accent].name)
-            Theme.accents.indices.chunked(5).forEach { items ->
+            Theme.accentOrder.chunked(4).forEach { items ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 for (i in items) row.addView(swatch(i), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 c.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
@@ -2413,12 +2416,13 @@ class MainActivity : Activity() {
     private fun swatch(i: Int): android.view.View {
         val a = Theme.accents[i]
         val on = i == Theme.accent
+        fun filled(color: Int): android.graphics.drawable.Drawable = if (on) Expressive.shape("accent", color)
+            else android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) }
         val dot = android.widget.FrameLayout(this).apply {
-            background = if (on) Expressive.shape("accent", a.seed)
-                else android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(a.seed) }
+            background = if (a.plain) SplitSwatch(filled(cSub), filled(a.seed), dp(2)) else filled(a.seed)
             if (on) addView(android.widget.ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.ic_check)
-                setColorFilter(if (android.graphics.Color.luminance(a.seed) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
+                setColorFilter(if (a.plain || android.graphics.Color.luminance(a.seed) > 0.35f) 0xFF15131A.toInt() else android.graphics.Color.WHITE)
             }, android.widget.FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER))
         }
         return LinearLayout(this).apply {

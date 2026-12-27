@@ -515,4 +515,44 @@
     </style>
     <color name="epi_bg_dark">#FF101318</color>
     <color name="epi_bg_light">#FFF2F3F7</color>
+    <style name="ThemeOverlay.Epi.Accent.Slate.Dark" parent="">
+        <item name="colorPrimary">#FFB4C8E0</item>
+        <item name="colorOnPrimary">#FF1E3246</item>
+        <item name="colorPrimaryContainer">#FF354A60</item>
+        <item name="colorOnPrimaryContainer">#FFD3E4FB</item>
+        <item name="colorSecondary">#FFB4C8E0</item>
+        <item name="colorOnSecondary">#FF1E3246</item>
+        <item name="colorSecondaryContainer">#FF354A60</item>
+        <item name="colorOnSecondaryContainer">#FFD3E4FB</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Accent.Slate.Light" parent="">
+        <item name="colorPrimary">#FF4A5F78</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
+        <item name="colorPrimaryContainer">#FFD3E4FB</item>
+        <item name="colorOnPrimaryContainer">#FF041D33</item>
+        <item name="colorSecondary">#FF4A5F78</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
+        <item name="colorSecondaryContainer">#FFD3E4FB</item>
+        <item name="colorOnSecondaryContainer">#FF041D33</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Slate.Dark" parent="">
+        <item name="android:colorBackground">#FF151A1F</item>
+        <item name="colorSurface">#FF151A1F</item>
+        <item name="colorSurfaceVariant">#FF343C47</item>
+        <item name="colorSurfaceContainerLowest">#FF0F1419</item>
+        <item name="colorSurfaceContainerLow">#FF1B2027</item>
+        <item name="colorSurfaceContainer">#FF1E242B</item>
+        <item name="colorSurfaceContainerHigh">#FF242B33</item>
+        <item name="colorSurfaceContainerHighest">#FF2D353F</item>
+    </style>
+    <style name="ThemeOverlay.Epi.Surface.Slate.Light" parent="">
+        <item name="android:colorBackground">#FFEAEEF3</item>
+        <item name="colorSurface">#FFEAEEF3</item>
+        <item name="colorSurfaceVariant">#FFD5DDE6</item>
+        <item name="colorSurfaceContainerLowest">#FFFCFCFE</item>
+        <item name="colorSurfaceContainerLow">#FFF1F4F8</item>
+        <item name="colorSurfaceContainer">#FFFCFCFE</item>
+        <item name="colorSurfaceContainerHigh">#FFDEE5ED</item>
+        <item name="colorSurfaceContainerHighest">#FFD5DDE6</item>
+    </style>
 </resources>
