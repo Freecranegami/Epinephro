@@ -37,7 +37,7 @@ Because the app sits between the game and the GPU, it can also do things the gam
 | ⏩ | **Frame generation**: an in-between frame for every real frame, with the built-in Win-FG engine or, if you import your own `Lossless.dll`, Lossless Scaling's |
 | 🔺 | **OpenGL ES via ANGLE** (experimental): run OpenGL ES games by translating them to Vulkan, through our layer and your custom driver |
 | 🎮 | **Virtual Xbox 360 controller**: on-screen sticks and buttons with a layout editor |
-| 🎥 | **Performance overlay and screen recorder**: FPS, load and temperatures on screen, and video recording with optional game sound |
+| 🎥 | **Performance overlay and screen recorder** (recorder experimental): FPS, load and temperatures on screen, and video recording with optional game sound |
 | 🖌️ | **Appearance**: light, dark or system theme, with a choice of accent colours |
 | 🛠️ | **Compatibility tools**: GPU and device spoofing, file redirects, asset-pack handling, per-game settings, logs |
 

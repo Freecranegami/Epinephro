@@ -1485,8 +1485,8 @@ class MainActivity : Activity() {
                 }
             }
         }
-        group(b, "Depth capture") { g ->
-            toggle(g, "Depth capture", "The game already works out how far away each pixel is (its depth buffer). This keeps the main scene's copy each frame and gives it to the depth effects, which turn it on by themselves. Costs memory bandwidth; does not work if the game's depth is multisampled (MSAA). Experimental.", { Tweaks.depthCap(this) }) { toggleDepthCap(outView) }
+        group(b, "Depth capture (experimental)") { g ->
+            toggle(g, "Depth capture (experimental)", "The game already works out how far away each pixel is (its depth buffer). This keeps the main scene's copy each frame and gives it to the depth effects, which turn it on by themselves. Costs memory bandwidth; does not work if the game's depth is multisampled (MSAA). Experimental.", { Tweaks.depthCap(this) }) { toggleDepthCap(outView) }
             part(g, state = { Tweaks.depthCap(this) }) { p ->
                 if (Tweaks.depthCap(this)) toggle(p, "Depth capture: half size", "Copies depth at half width and height, a quarter of the data. Edges in SSAO and GI get slightly softer. Try it if frame times suffer", { Tweaks.depthHalf(this) }) { toggleDepthHalf(outView) }
             }
@@ -1674,7 +1674,7 @@ class MainActivity : Activity() {
                     PerfOverlay.sizes.map { it.second }, PerfOverlay.sizes.indexOfFirst { it.first == PerfOverlay.size(this) }.coerceAtLeast(0), 3) { PerfOverlay.setSize(this, PerfOverlay.sizes[it].first) }
             }
         }
-        mainSwitch(b, "Screen recorder", "Puts Start and Stop in a notification while the game runs and records the game's picture (and its sound, if you turn that on below), with the upscaler and effects as you see them. Applies the next time the game starts.",
+        mainSwitch(b, "Screen recorder (experimental)", "Puts Start and Stop in a notification while the game runs and records the game's picture (and its sound, if you turn that on below), with the upscaler and effects as you see them. Applies the next time the game starts.",
                 { Recorder.enabled(this) }) {
                 Recorder.setEnabled(this, !Recorder.enabled(this)); outView.text = "Screen recorder ${if (Recorder.enabled(this)) "ON" else "OFF"}. Applies the next time the game starts."
                 if (Recorder.enabled(this)) needNotifications()

@@ -47,7 +47,6 @@ object Epi {
         Group("Style", listOf(
             Effect("Cartoon", "Cartoon", "Draws dark outlines"))),
         Group("CRT", listOf(
-            Effect("WinlatorCRT", "CRT: Winlator", "The CRT filter of Winlator Bionic: slight colour fringe and fine grid lines"),
             Effect("zfast_crt", "CRT: zfast (light)", "Cheapest CRT look, scanlines"),
             Effect("CRTEasymode", "CRT: Easymode", "Scanlines and mask"),
             Effect("CRTLottes", "CRT: Lottes", "Classic CRT with bloom"),
