@@ -659,13 +659,6 @@ class MainActivity : Activity() {
     }
     private var driverDownloading = false
 
-    private fun toggleFocusGuard(out: TextView) {
-        val on = !FocusGuard.enabled(this)
-        FocusGuard.set(this, on)
-        out.text = if (on) "Focus guard ON: the game keeps running (and is not told it lost focus) when the control centre or notification shade opens. Applies the next time the game starts."
-                   else "Focus guard OFF: the game is told when it loses focus. Applies the next time the game starts."
-    }
-
     private fun toggleDepthCap(out: TextView) {
         val on = !Tweaks.depthCap(this)
         Tweaks.setDepthCap(this, on)
@@ -1719,7 +1712,6 @@ class MainActivity : Activity() {
                 { Tweaks.gpaths(this) }) { Tweaks.setGpaths(this, !Tweaks.gpaths(this)); outView.text = "Game storage folders ${if (Tweaks.gpaths(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             toggle(g, "Google service stubs + startup providers", "Tells the game Google Play Services and the Play Store are not installed, and starts the game's own startup libraries (Firebase, ads, analytics) the way Android would. Turn off if a game works worse with it.",
                 { Tweaks.stubs(this) }) { Tweaks.setStubs(this, !Tweaks.stubs(this)); outView.text = "Google service stubs ${if (Tweaks.stubs(this)) "ON" else "OFF"}. Applies the next time the game starts." }
-            toggle(g, "Focus guard", "The game is not told it lost focus, so it keeps running when the notification shade opens", { FocusGuard.enabled(this) }) { toggleFocusGuard(outView) }
             action(g, "Display over other apps", if (DrawOver.allowed(this)) "Allowed: games can float windows above other apps" else "Not allowed: tap to allow (some games need it)") { try { startActivity(DrawOver.settings(this)) } catch (_: Throwable) { } }
         }
         group(b, "Spoofing") { g ->

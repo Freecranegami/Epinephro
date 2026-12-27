@@ -233,7 +233,7 @@ object Tweaks {
 
     // Stretch to fit (default on): a game picture whose ratio differs from the screen's is stretched over the whole screen.
     // Off: the ratio is kept and black bars fill the rest (the picture then goes through the shim's own full-size swapchain).
-    fun stretch(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("stretch", true)
+    fun stretch(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("stretch", false)
     fun setStretch(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("stretch", on).commit() }
 
     // Custom resolution: the game is told the screen is this size (window size queries, Vulkan surface size, touch

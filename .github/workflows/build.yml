@@ -80,7 +80,7 @@ jobs:
           gradle :app:assembleDebug --no-daemon -PappId=com.freecrane.epinephro -PappLabel=Epinephro
           cp app/build/outputs/apk/debug/app-debug.apk epinephro.apk
           bash tools/sign_release.sh epinephro.apk
-          gh release create "$tag" epinephro.apk --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          gh release create "$tag" epinephro.apk --target "$GITHUB_SHA" --title "$title" --notes "$notes"
       # Run the workflow by hand (Actions > build > Run workflow) to get the released app signed as a release would
       # be, without publishing anything. For testing the update over an installed copy.
       - name: Signed test build

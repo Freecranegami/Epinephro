@@ -205,19 +205,8 @@ object GuestLogFile {
 // stays black. With this guard the game is not told that it lost focus (it is still told when it gets it back),
 // so it keeps rendering behind the shade. Real pauses (Home, screen off) still arrive through onPause.
 object FocusGuard {
-    private const val PREFS = "las"
-    private const val KEY = "ignore_focus_loss"
-
-    fun enabled(ctx: android.content.Context): Boolean =
-        Prefs.get(ctx).getBoolean(KEY, true)
-
-    fun set(ctx: android.content.Context, on: Boolean) {
-        Prefs.get(ctx).edit().putBoolean(KEY, on).commit()
-    }
-
     fun install(a: Activity) {
         try {
-            if (!enabled(a.applicationContext ?: a)) { GLog.i("GuestHost", "focus guard: off"); return }
             val w = a.window
             val d = w.callback ?: return
             if (d is Guard) return
