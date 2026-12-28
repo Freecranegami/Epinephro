@@ -1,5 +1,4 @@
-> ⚠️ **This is coded using AI, this is AI slop.**
-> Every line in this repository was written by an AI assistant under the direction of one person. Expect rough edges, wrong guesses and things that only work on one phone.
+> ⚠️ This app was written by an AI assistant under one person's direction. Expect rough edges, and features that may only work on some phones.
 
 <br>
 
