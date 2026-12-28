@@ -17,16 +17,17 @@
 #define TAG "vkshim"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
-static int g_cap = -1, g_diag = -1, g_half = 0, g_cp_half = 0;
+static int g_cap = -1, g_diag = -1, g_half = 0, g_cp_half = 0, g_taa = 0;   /* g_taa: TAA only needs to know which pass is the scene */
 int vkshim_dd_on(void) {
     if (g_diag < 0) {
         const char *e = getenv("LAS_DEPTHDIAG"), *c = getenv("LAS_DEPTHCAP");
         g_diag = (e && e[0] == '1') ? 1 : 0; g_cap = (c && c[0] == '1') ? 1 : 0;
+        { const char *t = getenv("LAS_TAA"); g_taa = (t && t[0] == '1'); }
         { const char *hh = getenv("LAS_DEPTHHALF"); g_half = (hh && hh[0] == '1'); }
         if (g_diag) LOGI("depthdiag: on");
         if (g_cap) LOGI("depthcap: on (the scene's depth is kept and copied for EpiShaders)");
     }
-    return g_diag || g_cap;
+    return g_diag || g_cap || g_taa;
 }
 int vkshim_dd_diag(void) { vkshim_dd_on(); return g_diag > 0; }
 static int cap_on(void) { vkshim_dd_on(); return g_cap > 0; }
@@ -271,6 +272,13 @@ long vkshim_dd_begin_dyn(long info) {
     return info;
 }
 
+/* is the pass this thread is beginning the scene's? (for TAA's jitter; passes drawn from secondary buffers can't be moved) */
+int vkshim_dd_scene_pass(int *cleared) {
+    if (!tl.valid || tl.secondary || tl.img < 0 || tl.img != g_chosen) return 0;
+    *cleared = tl.has_clear;
+    return 1;
+}
+
 void vkshim_dd_draw(void) {
     if (!vkshim_dd_on()) return;
     if (tl.valid) tl.draws++; else __atomic_add_fetch(&g_orphan_draws, 1, __ATOMIC_RELAXED);
@@ -363,7 +371,7 @@ static void summary(long secs) {
 static void cap_select(void);
 void vkshim_dd_present(void) {
     if (!vkshim_dd_on()) return;
-    if (g_cap > 0) cap_select();
+    if (g_cap > 0 || g_taa) cap_select();
     if (g_diag <= 0) return;
     static const long marks[] = { 6000, 15000, 40000, 120000 };
     static long t0; static int next;

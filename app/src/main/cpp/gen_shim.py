@@ -59,20 +59,20 @@ CAS_HOOK = ("vkCreateSwapchainKHR", "vkQueuePresentKHR", "vkDestroySwapchainKHR"
             "vkGetPhysicalDeviceSurfaceCapabilitiesKHR", "vkGetPhysicalDeviceSurfaceCapabilities2KHR", "vkGetSwapchainImagesKHR")
 # void commands that return the GPU identity: rewritten from the LAS_GPU_* environment (set by the app)
 # commands logged by diag.c (dynamic-resolution diagnostics); void ones get a tail wrapper
-DIAGV = {"vkCmdSetViewport": (4, "vkshim_diag_viewport(a1, a2, a3)"),
+DIAGV = {"vkCmdSetViewport": (4, "vkshim_diag_viewport(a1, a2, a3); a3 = vkshim_taa_viewport(a0, a1, a2, a3)"),
          "vkCmdSetScissor": (4, "vkshim_diag_scissor(a1, a2, a3)"),
-         "vkCmdSetViewportWithCount": (3, "vkshim_diag_viewport_cnt(a1, a2)"),
-         "vkCmdSetViewportWithCountEXT": (3, "vkshim_diag_viewport_cnt(a1, a2)"),
-         "vkCmdBeginRenderPass": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, a2)"),
-         "vkCmdBeginRenderPass2": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, 0)"),
-         "vkCmdBeginRenderPass2KHR": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, 0)"),
-         "vkCmdBeginRendering": (2, "vkshim_diag_rendering(a1); a1 = vkshim_dd_begin_dyn(a1)"),
-         "vkCmdBeginRenderingKHR": (2, "vkshim_diag_rendering(a1); a1 = vkshim_dd_begin_dyn(a1)"),
-         "vkCmdEndRenderPass": (1, "vkshim_dd_end()"),
-         "vkCmdEndRenderPass2": (2, "vkshim_dd_end()"),
-         "vkCmdEndRenderPass2KHR": (2, "vkshim_dd_end()"),
-         "vkCmdEndRendering": (1, "vkshim_dd_end()"),
-         "vkCmdEndRenderingKHR": (1, "vkshim_dd_end()"),
+         "vkCmdSetViewportWithCount": (3, "vkshim_diag_viewport_cnt(a1, a2); a2 = vkshim_taa_viewport(a0, 0, a1, a2)"),
+         "vkCmdSetViewportWithCountEXT": (3, "vkshim_diag_viewport_cnt(a1, a2); a2 = vkshim_taa_viewport(a0, 0, a1, a2)"),
+         "vkCmdBeginRenderPass": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, a2); vkshim_taa_begin(a0)"),
+         "vkCmdBeginRenderPass2": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, 0); vkshim_taa_begin(a0)"),
+         "vkCmdBeginRenderPass2KHR": (3, "vkshim_diag_renderpass(a1); vkshim_dd_begin(a1, 0); vkshim_taa_begin(a0)"),
+         "vkCmdBeginRendering": (2, "vkshim_diag_rendering(a1); a1 = vkshim_dd_begin_dyn(a1); vkshim_taa_begin(a0)"),
+         "vkCmdBeginRenderingKHR": (2, "vkshim_diag_rendering(a1); a1 = vkshim_dd_begin_dyn(a1); vkshim_taa_begin(a0)"),
+         "vkCmdEndRenderPass": (1, "vkshim_taa_end(a0); vkshim_dd_end()"),
+         "vkCmdEndRenderPass2": (2, "vkshim_taa_end(a0); vkshim_dd_end()"),
+         "vkCmdEndRenderPass2KHR": (2, "vkshim_taa_end(a0); vkshim_dd_end()"),
+         "vkCmdEndRendering": (1, "vkshim_taa_end(a0); vkshim_dd_end()"),
+         "vkCmdEndRenderingKHR": (1, "vkshim_taa_end(a0); vkshim_dd_end()"),
          "vkCmdWriteTimestamp": (4, "vkshim_diag_ts_write()"),
          "vkCmdWriteTimestamp2": (4, "vkshim_diag_ts_write()"),
          "vkCmdWriteTimestamp2KHR": (4, "vkshim_diag_ts_write()")}
@@ -253,6 +253,7 @@ lines.append("extern int vkshim_sgsr_enabled(void);")
 lines.append("extern int vkshim_dd_on(void); extern int vkshim_dd_diag(void); extern void vkshim_dd_present(void); extern void vkshim_dd_draw(void); extern void vkshim_dd_end(void);")
 lines.append("extern void vkshim_dd_image(long, long, long); extern void vkshim_dd_view(long, long, long); extern void vkshim_dd_rp(long, long, long, long);")
 lines.append("extern void vkshim_dd_fb(long, long, long); extern void vkshim_dd_begin(long, long); extern long vkshim_dd_begin_dyn(long);")
+lines.append("extern void vkshim_taa_begin(long); extern void vkshim_taa_end(long); extern long vkshim_taa_viewport(long, long, long, long);")
 lines.append("extern long vkshim_cap_image(long, long); extern long vkshim_cap_rp(long, long); extern void vkshim_cap_after(long);")
 lines.append("typedef void (*vkshim_f8v)(long, long, long, long, long, long, long, long);")
 lines.append("typedef long (*vkshim_f3)(long, long, long);")
@@ -400,7 +401,7 @@ DRS_ONLY = {"vkCreateQueryPool", "vkGetQueryPoolResults"}
 # the wrappers that depth capture itself needs (they feed vkshim_dd_* / vkshim_cap_*): kept in light mode while only the capture is on
 def _hooktext(h):
     return h[1] if isinstance(h, tuple) else h
-CAPNEED = {n for d in (DIAGV, DIAGR, DIAGP, DIAGPOST) for n, h in d.items() if "vkshim_dd_" in _hooktext(h) or "vkshim_cap_" in _hooktext(h)}
+CAPNEED = {n for d in (DIAGV, DIAGR, DIAGP, DIAGPOST) for n, h in d.items() if any(k in _hooktext(h) for k in ("vkshim_dd_", "vkshim_cap_", "vkshim_taa_"))}
 lines.append("static const unsigned char vkshim_pass[VKSHIM_COUNT] = {")
 for n in names:
     if n in PACE:

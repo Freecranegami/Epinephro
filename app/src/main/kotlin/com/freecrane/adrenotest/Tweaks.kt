@@ -242,6 +242,10 @@ object Tweaks {
     fun lsfgFlowSteps(ctx: Context): Int = Prefs.get(ctx).getInt("lsfg_flow", 10).coerceIn(0, 20)
     fun setLsfgFlowSteps(ctx: Context, s: Int) { Prefs.get(ctx).edit().putInt("lsfg_flow", s.coerceIn(0, 20)).commit() }
 
+    // Temporal anti-aliasing (experimental): jitter on the scene, motion found from the pictures, temporal resolve.
+    fun taa(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("taa", false)
+    fun setTaa(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("taa", on).commit() }
+
     fun drsLock(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("drs_lock", false)
     fun setDrsLock(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("drs_lock", on).commit() }
 
@@ -307,6 +311,7 @@ object Tweaks {
                 Os.setenv("LAS_HDR_PEAK", peak.toString(), true)
                 Os.setenv("LAS_HDR_BOOST", hdrBoost(ctx).toString(), true)
             }
+            Os.setenv("LAS_TAA", if (taa(ctx)) "1" else "0", true)
             Os.setenv("LAS_DEPTHDIAG", "0", true)
             Os.setenv("LAS_DEPTHCAP", if (depthCap(ctx)) "1" else "0", true)
             Os.setenv("LAS_DEPTHHALF", if (depthHalf(ctx)) "1" else "0", true)

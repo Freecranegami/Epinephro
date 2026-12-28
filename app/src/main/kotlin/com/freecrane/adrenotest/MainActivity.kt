@@ -1402,6 +1402,8 @@ class MainActivity : Activity() {
                 toggle(g, ad("FSR half precision"), "Runs the FSR upscale in 16-bit maths, which is faster on Adreno GPUs. Turn it off if the picture shows odd colours or noise. Applies the next time the game starts.",
                     { Tweaks.fsrHalf(this) }) { Tweaks.setFsrHalf(this, !Tweaks.fsrHalf(this)); outView.text = "FSR half precision ${if (Tweaks.fsrHalf(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             }
+            toggle(g, "TAA (experimental)", "Temporal anti-aliasing: smooths jagged and shimmering edges by building each frame from several. Works before the upscaler, with any of them. Expect some blur or ghosting, and turn it off in games with their own TAA. Vulkan games only. Applies the next time the game starts.",
+                { Tweaks.taa(this) }) { Tweaks.setTaa(this, !Tweaks.taa(this)); outView.text = "TAA ${if (Tweaks.taa(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             if (Prefs.scope == null) command(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         }
         group(b, "Display") { g ->

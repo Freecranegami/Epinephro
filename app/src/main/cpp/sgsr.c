@@ -34,6 +34,7 @@
 #include <time.h>
 #include <errno.h>
 #include "pacer.h"
+#include "taa.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GuestHost", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "GuestHost", __VA_ARGS__)
@@ -340,6 +341,7 @@ typedef struct {
     VkImage fimg[2], oimg; VkDeviceMemory fmem[2], omem; VkImageView oview;
     VkCommandBuffer cpy[MAXIMG][2], cmdg[MAXIMG]; VkSemaphore semg[MAXIMG], acq[MAXIMG];
     unsigned long presents;
+    vkshim_taa *taa;                     /* temporal anti-aliasing of the game's image, before anything reads it */
     /* HDR10 output (LAS_HDR=1): the chain draws as usual (into himg when it is not the last pass), then one pass expands it to HDR10 */
     int hdr, hdirect; VkFormat hfmt; VkRenderPass rph; VkPipeline pipeh; VkShaderModule hvs, hfs; float hp[4];
     VkImage himg[MAXI]; VkDeviceMemory hmem[MAXI]; VkImageView hview[MAXI]; VkFramebuffer hfb[MAXI]; VkDescriptorSet dsh[MAXI];
@@ -449,7 +451,7 @@ static int sgsr_core_enabled(void) {
 }
 
 int vkshim_sgsr_enabled(void) {
-    return sgsr_core_enabled() || vkshim_lsfg_wanted() || epi_wanted() || hdr_wanted();
+    return sgsr_core_enabled() || vkshim_lsfg_wanted() || epi_wanted() || hdr_wanted() || vkshim_taa_wanted();
 }
 
 /* 1 = SGSR, 2 = FSR 1, 3 = plain scaling (only used to keep the picture's ratio when no upscaler is chosen) */
@@ -463,6 +465,7 @@ static int sgsr_mode(void) {
 /* frees everything except the real swapchain itself */
 static void teardown(Sg *c) {
     VkDevice d = c->dev;
+    vkshim_taa_destroy(c->taa); c->taa = NULL;
     for (int i = 0; i < MAXI; i++) {
         if (c->hfb[i]) F.DestroyFramebuffer(d, c->hfb[i], NULL);
         if (c->hview[i]) F.DestroyImageView(d, c->hview[i], NULL);
@@ -1071,6 +1074,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     int wantMode = sgsr_mode();
     int wantLg = vkshim_lsfg_wanted() && lg_load();           /* frame generation needs our own swapchain whatever the sizes */
     int wantEpi = epi_wanted();                               /* so do the effects */
+    int wantTaa = vkshim_taa_wanted();                        /* and so does TAA */
     int wantHdr = 0; VkFormat hfmt = 0;
     /* A game that asks for an HDR colour space itself (HDR10, scRGB, ...) already draws in HDR: the picture is passed on untouched, with no
      * conversion pass. VK_COLOR_SPACE_SRGB_NONLINEAR_KHR is 0, so anything else is the game's own HDR. When nothing else (upscaler, frame generation,
@@ -1078,7 +1082,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     const int gameHdr = hdr_wanted() && (int)ci.imageColorSpace != 0;
     if (gameHdr) {
         LOGI("hdr: the game outputs HDR itself (colour space %d, format %d): no conversion pass", (int)ci.imageColorSpace, (int)ci.imageFormat);
-        if (!why && !sgsr_core_enabled() && !wantLg && !wantEpi) why = "the game outputs HDR itself, nothing to add";
+        if (!why && !sgsr_core_enabled() && !wantLg && !wantEpi && !wantTaa) why = "the game outputs HDR itself, nothing to add";
     }
     if (!why && hdr_wanted() && !gameHdr) {
         hfmt = hdr_pick_format(phys, ci.surface); wantHdr = hfmt != 0;
@@ -1087,9 +1091,9 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
     if (!why && caps.currentExtent.width == 0xFFFFFFFFu) why = "surface size unknown";
     /* EGSR-CAS also runs at the screen's own size (nothing to enlarge: its edge boost and CAS just sharpen), so no resolution override is needed */
     const int sharpenNative = up_kind() == 7;
-    if (!why && !wantLg && !wantEpi && !wantHdr && !sharpenNative && caps.currentExtent.width == ci.imageExtent.width && caps.currentExtent.height == ci.imageExtent.height)
+    if (!why && !wantLg && !wantEpi && !wantHdr && !wantTaa && !sharpenNative && caps.currentExtent.width == ci.imageExtent.width && caps.currentExtent.height == ci.imageExtent.height)
         why = "the game's swapchain is as big as the screen";
-    if (!why && !wantLg && !wantEpi && !wantHdr && wantMode == 3 && (uint64_t)ci.imageExtent.width * caps.currentExtent.height == (uint64_t)ci.imageExtent.height * caps.currentExtent.width)
+    if (!why && !wantLg && !wantEpi && !wantHdr && !wantTaa && wantMode == 3 && (uint64_t)ci.imageExtent.width * caps.currentExtent.height == (uint64_t)ci.imageExtent.height * caps.currentExtent.width)
         why = "the game's picture already has the screen's ratio";
     if (!why && wantMode != 3 && (caps.currentExtent.width < ci.imageExtent.width || caps.currentExtent.height < ci.imageExtent.height))
         why = "the game's swapchain is bigger than the screen";
@@ -1181,6 +1185,7 @@ int vkshim_sgsr_create(long device, long pci, long palloc, long psc, sg_f8 real,
         memset(c, 0, sizeof *c);
         return 0;
     }
+    if (wantTaa) c->taa = vkshim_taa_create(dev, family, c->fmt, c->in, c->n, c->pimg, c->pview);
     *(VkSwapchainKHR *)psc = sc;
     *res = VK_SUCCESS;
     vkshim_rec_swapchain(device, (long)sc, caps.currentExtent.width, caps.currentExtent.height, (int)rci.imageFormat, vkshim_rec_wanted());
@@ -1320,9 +1325,12 @@ int vkshim_sgsr_present(long queue, long ppi, sg_f2 real, long *res) {
             if (EP.setdepth) { uint64_t dv = 0; float di[4]; vkshim_cap_state(&dv, di); EP.setdepth(c->epi, dv, di); }
             EP.tick(c->epi);
         }
-        VkCommandBuffer cmds[2] = { c->cmd[idx], c->cmd[idx] };
-        uint32_t ncmd = 1;
-        if (lg) { cmds[0] = c->cpy[idx][c->fidx & 1]; cmds[1] = c->cmd[idx]; ncmd = 2; }
+        VkCommandBuffer cmds[3];
+        uint32_t ncmd = 0;
+        VkCommandBuffer tcb = vkshim_taa_frame(c->taa, (VkQueue)queue, idx);
+        if (tcb) cmds[ncmd++] = tcb;                        /* first: everything after reads the anti-aliased image */
+        if (lg) cmds[ncmd++] = c->cpy[idx][c->fidx & 1];
+        cmds[ncmd++] = c->cmd[idx];
         VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = pi->waitSemaphoreCount,
             .pWaitSemaphores = pi->pWaitSemaphores, .pWaitDstStageMask = stages, .commandBufferCount = ncmd,
             .pCommandBuffers = cmds, .signalSemaphoreCount = 1, .pSignalSemaphores = &c->sem[idx] };

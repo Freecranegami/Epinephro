@@ -36,7 +36,20 @@ execute_process(
 if(NOT GEN_RES EQUAL 0)
     message(FATAL_ERROR "Vulkan shim generation failed: ${GEN_ERR} ${GEN_OUT}")
 endif()
-add_library(vkshim SHARED "${SHIM_C}" cas.c sgsr.c rec.c diag.c pcache.c depthdiag.c vrs.c pacer.c)
+# TAA's shaders, compiled with the NDK's own glslc into C arrays (taa.c includes them)
+file(GLOB GLSLC_DIRS "${ANDROID_NDK}/shader-tools/*")
+find_program(GLSLC glslc HINTS ${GLSLC_DIRS} NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+set(TAA_INCS "")
+foreach(s full.vert luma.frag motion.frag resolve.frag sharpen.frag)
+    string(REGEX REPLACE "\\..*$" "" n "${s}")
+    set(inc "${CMAKE_CURRENT_BINARY_DIR}/taa_${n}.inc")
+    add_custom_command(OUTPUT "${inc}"
+        COMMAND "${GLSLC}" -O -mfmt=num "${CMAKE_CURRENT_SOURCE_DIR}/shaders/taa/${s}" -o "${inc}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/taa/${s}" VERBATIM)
+    list(APPEND TAA_INCS "${inc}")
+endforeach()
+add_library(vkshim SHARED "${SHIM_C}" cas.c sgsr.c rec.c diag.c pcache.c depthdiag.c vrs.c pacer.c taa.c ${TAA_INCS})
+target_include_directories(vkshim PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_definitions(vkshim PRIVATE VK_NO_PROTOTYPES)
 target_link_libraries(vkshim dl log m)
 
