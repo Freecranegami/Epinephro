@@ -1,7 +1,3 @@
-**Epinephro runs Android games on custom Vulkan drivers, with upscaling, shaders and frame generation. No root needed.**
-
-> ⚠️ This app was written by an AI assistant under one person's direction. Expect rough edges, and features that may only work on some phones.
-
 <br>
 
 <div align="center">
@@ -15,6 +11,8 @@
 <sub>Adreno GPUs · Vulkan · arm64 · Android</sub>
 
 </div>
+
+> ⚠️ This app was written by an AI assistant under one person's direction. Expect rough edges, and features that may only work on some phones.
 
 <br>
 
