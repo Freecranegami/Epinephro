@@ -245,6 +245,9 @@ object Tweaks {
     // Temporal anti-aliasing (experimental): jitter on the scene, motion found from the pictures, temporal resolve.
     fun taa(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("taa", false)
     fun setTaa(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("taa", on).commit() }
+    // Better: coarse-to-fine motion search with a vector per 8x8 block instead of 16x16. Costs more GPU time.
+    fun taaBetter(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("taa_motion_better", false)
+    fun setTaaBetter(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("taa_motion_better", on).commit() }
 
     fun drsLock(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("drs_lock", false)
     fun setDrsLock(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("drs_lock", on).commit() }
@@ -312,6 +315,7 @@ object Tweaks {
                 Os.setenv("LAS_HDR_BOOST", hdrBoost(ctx).toString(), true)
             }
             Os.setenv("LAS_TAA", if (taa(ctx)) "1" else "0", true)
+            Os.setenv("LAS_TAA_MOTION", if (taaBetter(ctx)) "1" else "0", true)
             Os.setenv("LAS_DEPTHDIAG", "0", true)
             Os.setenv("LAS_DEPTHCAP", if (depthCap(ctx)) "1" else "0", true)
             Os.setenv("LAS_DEPTHHALF", if (depthHalf(ctx)) "1" else "0", true)

@@ -40,7 +40,7 @@ endif()
 file(GLOB GLSLC_DIRS "${ANDROID_NDK}/shader-tools/*")
 find_program(GLSLC glslc HINTS ${GLSLC_DIRS} NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 set(TAA_INCS "")
-foreach(s full.vert luma.frag motion.frag resolve.frag sharpen.frag)
+foreach(s full.vert luma.frag motion.frag resolve.frag sharpen.frag down.frag refine.frag median.frag)
     string(REGEX REPLACE "\\..*$" "" n "${s}")
     set(inc "${CMAKE_CURRENT_BINARY_DIR}/taa_${n}.inc")
     add_custom_command(OUTPUT "${inc}"

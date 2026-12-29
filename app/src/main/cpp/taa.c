@@ -19,6 +19,15 @@ static const uint32_t resolve_spv[] = {
 static const uint32_t sharpen_spv[] = {
 #include "taa_sharpen.inc"
 };
+static const uint32_t down_spv[] = {
+#include "taa_down.inc"
+};
+static const uint32_t refine_spv[] = {
+#include "taa_refine.inc"
+};
+static const uint32_t median_spv[] = {
+#include "taa_median.inc"
+};
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "vkshim", __VA_ARGS__)
 #define MAXN 16
@@ -103,13 +112,16 @@ typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkFramebuffe
 struct vkshim_taa {
     VkDevice dev; uint32_t n; VkExtent2D size;
     int phase, started, dead;
+    int better;                                  /* LAS_TAA_MOTION=1: coarse-to-fine motion search, finer vectors */
     unsigned long frames;
     Tex L[2], M[2], H[2];                        /* luma, motion, history: this frame's and the last one's */
+    Tex L2[2], L3[2], C, D, F;                   /* Better only: 1/8 and 1/16 luma; coarse, middle and fine vectors */
     VkSampler samp; VkDescriptorSetLayout dsl; VkPipelineLayout pl; VkDescriptorPool dp; VkCommandPool pool;
     VkRenderPass rp[4];                          /* luma, motion, history, the game's image */
-    VkPipeline pipe[4];
+    VkPipeline pipe[7];                          /* luma, motion, resolve, sharpen; Better: halve, refine, median */
     VkFramebuffer gfb[MAXN];
     VkDescriptorSet dsL[MAXN], dsM[2], dsR[MAXN][2], dsS[2];
+    VkDescriptorSet dsD2[2], dsD3[2], dsC[2], dsD[2], dsF[2], dsMed[2];
     VkCommandBuffer cmd[MAXN][2], init;
 };
 
@@ -187,15 +199,18 @@ static int make_pipe(vkshim_taa *t, VkShaderModule vs, const uint32_t *spv, size
     return 1;
 }
 
-static int make_set(vkshim_taa *t, VkDescriptorSet *ds, VkImageView a, VkImageView b, VkImageView c) {
+static int make_set(vkshim_taa *t, VkDescriptorSet *ds, VkImageView a, VkImageView b, VkImageView c, VkImageView e) {
     VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = t->dp, .descriptorSetCount = 1, .pSetLayouts = &t->dsl };
     CK("allocate descriptors", V.AllocateDescriptorSets(t->dev, &ai, ds));
-    VkDescriptorImageInfo ii[3] = { { t->samp, a, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { t->samp, b, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
-                                    { t->samp, c, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
-    VkWriteDescriptorSet w[3];
-    for (int i = 0; i < 3; i++) w[i] = (VkWriteDescriptorSet){ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = *ds, .dstBinding = (uint32_t)i,
-        .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[i] };
-    V.UpdateDescriptorSets(t->dev, 3, w, 0, NULL);
+    const VkImageView v[4] = { a, b, c, e };
+    VkDescriptorImageInfo ii[4];
+    VkWriteDescriptorSet w[4];
+    for (int i = 0; i < 4; i++) {
+        ii[i] = (VkDescriptorImageInfo){ t->samp, v[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        w[i] = (VkWriteDescriptorSet){ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = *ds, .dstBinding = (uint32_t)i,
+            .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[i] };
+    }
+    V.UpdateDescriptorSets(t->dev, 4, w, 0, NULL);
     return 1;
 }
 
@@ -216,7 +231,11 @@ static void pass(vkshim_taa *t, VkCommandBuffer cb, VkRenderPass rp, VkPipeline 
 static int build(vkshim_taa *t, uint32_t family, VkFormat fmt, const VkImage *img, const VkImageView *view) {
     VkDevice d = t->dev;
     uint32_t w = t->size.width, h = t->size.height;
-    uint32_t lw = (w + 3) / 4, lh = (h + 3) / 4, mw = (lw + 3) / 4, mh = (lh + 3) / 4;
+    uint32_t lw = (w + 3) / 4, lh = (h + 3) / 4;
+    const int better = t->better;
+    const uint32_t w2 = (lw + 1) / 2, h2 = (lh + 1) / 2, w3 = (w2 + 1) / 2, h3 = (h2 + 1) / 2;
+    /* vectors: one per 16 x 16 game pixels, or per 8 x 8 with the Better search */
+    const uint32_t mw = better ? (lw + 1) / 2 : (lw + 3) / 4, mh = better ? (lh + 1) / 2 : (lh + 3) / 4;
     /* 10 bits are enough for ordinary swapchain formats; an sRGB one is blended in linear light, which needs more in the darks */
     const int srgb = fmt == VK_FORMAT_R8G8B8A8_SRGB || fmt == VK_FORMAT_B8G8R8A8_SRGB || fmt == VK_FORMAT_A8B8G8R8_SRGB_PACK32;
     const VkFormat hf = srgb ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_A2B10G10R10_UNORM_PACK32;
@@ -224,9 +243,9 @@ static int build(vkshim_taa *t, uint32_t family, VkFormat fmt, const VkImage *im
     VkSamplerCreateInfo si = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_LINEAR, .minFilter = VK_FILTER_LINEAR,
         .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE };
     CK("create sampler", V.CreateSampler(d, &si, NULL, &t->samp));
-    VkDescriptorSetLayoutBinding b[3];
-    for (int i = 0; i < 3; i++) b[i] = (VkDescriptorSetLayoutBinding){ (uint32_t)i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
-    VkDescriptorSetLayoutCreateInfo lc = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 3, .pBindings = b };
+    VkDescriptorSetLayoutBinding b[4];
+    for (int i = 0; i < 4; i++) b[i] = (VkDescriptorSetLayoutBinding){ (uint32_t)i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+    VkDescriptorSetLayoutCreateInfo lc = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b };
     CK("create set layout", V.CreateDescriptorSetLayout(d, &lc, NULL, &t->dsl));
     VkPushConstantRange pr = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16 };
     VkPipelineLayoutCreateInfo plc = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &t->dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pr };
@@ -240,25 +259,41 @@ static int build(vkshim_taa *t, uint32_t family, VkFormat fmt, const VkImage *im
     CK("create vertex shader", V.CreateShaderModule(d, &mc, NULL, &vs));
     int ok = make_pipe(t, vs, luma_spv, sizeof luma_spv, t->rp[0], &t->pipe[0]) && make_pipe(t, vs, motion_spv, sizeof motion_spv, t->rp[1], &t->pipe[1])
           && make_pipe(t, vs, resolve_spv, sizeof resolve_spv, t->rp[2], &t->pipe[2]) && make_pipe(t, vs, sharpen_spv, sizeof sharpen_spv, t->rp[3], &t->pipe[3]);
+    if (ok && better) ok = make_pipe(t, vs, down_spv, sizeof down_spv, t->rp[0], &t->pipe[4]) && make_pipe(t, vs, refine_spv, sizeof refine_spv, t->rp[1], &t->pipe[5])
+                        && make_pipe(t, vs, median_spv, sizeof median_spv, t->rp[1], &t->pipe[6]);
     V.DestroyShaderModule(d, vs, NULL);
     if (!ok) return 0;
     for (int p = 0; p < 2; p++)
         if (!make_tex(t, &t->L[p], f[0], lw, lh, t->rp[0]) || !make_tex(t, &t->M[p], f[1], mw, mh, t->rp[1]) || !make_tex(t, &t->H[p], hf, w, h, t->rp[2])) return 0;
+    if (better) {
+        for (int p = 0; p < 2; p++)
+            if (!make_tex(t, &t->L2[p], f[0], w2, h2, t->rp[0]) || !make_tex(t, &t->L3[p], f[0], w3, h3, t->rp[0])) return 0;
+        if (!make_tex(t, &t->C, f[1], (w3 + 1) / 2, (h3 + 1) / 2, t->rp[1]) || !make_tex(t, &t->D, f[1], (w2 + 1) / 2, (h2 + 1) / 2, t->rp[1]) ||
+            !make_tex(t, &t->F, f[1], mw, mh, t->rp[1])) return 0;
+    }
     for (uint32_t i = 0; i < t->n; i++) {
         VkFramebufferCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = t->rp[3], .attachmentCount = 1, .pAttachments = &view[i], .width = w, .height = h, .layers = 1 };
         CK("create framebuffer", V.CreateFramebuffer(d, &fi, NULL, &t->gfb[i]));
     }
 
-    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (3 * t->n + 4) * 3 };
-    VkDescriptorPoolCreateInfo pc_ = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 3 * t->n + 4, .poolSizeCount = 1, .pPoolSizes = &ps };
+    VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (3 * t->n + 16) * 4 };
+    VkDescriptorPoolCreateInfo pc_ = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 3 * t->n + 16, .poolSizeCount = 1, .pPoolSizes = &ps };
     CK("create descriptor pool", V.CreateDescriptorPool(d, &pc_, NULL, &t->dp));
     for (int p = 0; p < 2; p++) {
-        if (!make_set(t, &t->dsM[p], t->L[p].view, t->L[1 - p].view, t->M[1 - p].view)) return 0;
-        if (!make_set(t, &t->dsS[p], t->H[p].view, t->H[p].view, t->H[p].view)) return 0;
+        if (!make_set(t, &t->dsM[p], t->L[p].view, t->L[1 - p].view, t->M[1 - p].view, t->M[1 - p].view)) return 0;
+        if (!make_set(t, &t->dsS[p], t->H[p].view, t->H[p].view, t->H[p].view, t->H[p].view)) return 0;
+        if (!better) continue;
+        const VkImageView last = t->M[1 - p].view;
+        if (!make_set(t, &t->dsD2[p], t->L[p].view, t->L[p].view, t->L[p].view, t->L[p].view) ||
+            !make_set(t, &t->dsD3[p], t->L2[p].view, t->L2[p].view, t->L2[p].view, t->L2[p].view) ||
+            !make_set(t, &t->dsC[p], t->L3[p].view, t->L3[1 - p].view, last, last) ||
+            !make_set(t, &t->dsD[p], t->L2[p].view, t->L2[1 - p].view, t->C.view, last) ||
+            !make_set(t, &t->dsF[p], t->L[p].view, t->L[1 - p].view, t->D.view, last) ||
+            !make_set(t, &t->dsMed[p], t->F.view, t->F.view, t->F.view, t->F.view)) return 0;
     }
     for (uint32_t i = 0; i < t->n; i++) {
-        if (!make_set(t, &t->dsL[i], view[i], view[i], view[i])) return 0;
-        for (int p = 0; p < 2; p++) if (!make_set(t, &t->dsR[i][p], view[i], t->H[1 - p].view, t->M[p].view)) return 0;
+        if (!make_set(t, &t->dsL[i], view[i], view[i], view[i], view[i])) return 0;
+        for (int p = 0; p < 2; p++) if (!make_set(t, &t->dsR[i][p], view[i], t->H[1 - p].view, t->M[p].view, t->M[p].view)) return 0;
     }
 
     VkCommandPoolCreateInfo cp = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = family };
@@ -273,8 +308,8 @@ static int build(vkshim_taa *t, uint32_t family, VkFormat fmt, const VkImage *im
     VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
     CK("begin", V.BeginCommandBuffer(t->init, &bi));
     for (int p = 0; p < 2; p++) {
-        const Tex *x[3] = { &t->L[p], &t->M[p], &t->H[p] };
-        for (int k = 0; k < 3; k++) {
+        const Tex *x[5] = { &t->L[p], &t->M[p], &t->H[p], &t->L2[p], &t->L3[p] };
+        for (int k = 0; k < (better ? 5 : 3); k++) {
             VkImageMemoryBarrier m = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                 .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = x[k]->img, .subresourceRange = rng };
@@ -301,8 +336,23 @@ static int build(vkshim_taa *t, uint32_t family, VkFormat fmt, const VkImage *im
             V.CmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &m);
             const float pl[4] = { 1.0f / w, 1.0f / h, 0, 0 };
             pass(t, cb, t->rp[0], t->pipe[0], t->L[p].fb, t->L[p].size, t->dsL[i], pl);
-            const float pm[4] = { 1.0f / lw, 1.0f / lh, 1.0f / mw, 1.0f / mh };
-            pass(t, cb, t->rp[1], t->pipe[1], t->M[p].fb, t->M[p].size, t->dsM[p], pm);
+            if (!better) {
+                const float pm[4] = { 1.0f / lw, 1.0f / lh, 1.0f / mw, 1.0f / mh };
+                pass(t, cb, t->rp[1], t->pipe[1], t->M[p].fb, t->M[p].size, t->dsM[p], pm);
+            } else {
+                const float h_1[4] = { 1.0f / lw, 1.0f / lh, 0, 0 };
+                pass(t, cb, t->rp[0], t->pipe[4], t->L2[p].fb, t->L2[p].size, t->dsD2[p], h_1);
+                const float h_2[4] = { 1.0f / w2, 1.0f / h2, 0, 0 };
+                pass(t, cb, t->rp[0], t->pipe[4], t->L3[p].fb, t->L3[p].size, t->dsD3[p], h_2);
+                const float mc[4] = { 1.0f / w3, 1.0f / h3, 4, 0 };      /* reaches furthest */
+                pass(t, cb, t->rp[1], t->pipe[5], t->C.fb, t->C.size, t->dsC[p], mc);
+                const float md[4] = { 1.0f / w2, 1.0f / h2, 1, 0 };
+                pass(t, cb, t->rp[1], t->pipe[5], t->D.fb, t->D.size, t->dsD[p], md);
+                const float mf[4] = { 1.0f / lw, 1.0f / lh, 1, 1 };
+                pass(t, cb, t->rp[1], t->pipe[5], t->F.fb, t->F.size, t->dsF[p], mf);
+                const float med[4] = { 1.0f / mw, 1.0f / mh, 0, 0 };
+                pass(t, cb, t->rp[1], t->pipe[6], t->M[p].fb, t->M[p].size, t->dsMed[p], med);
+            }
             const float pr_[4] = { 1.0f / w, 1.0f / h, (float)w, (float)h };
             pass(t, cb, t->rp[2], t->pipe[2], t->H[p].fb, t->H[p].size, t->dsR[i][p], pr_);
             const float ps_[4] = { 1.0f / w, 1.0f / h, sharp, 0 };
@@ -321,8 +371,10 @@ vkshim_taa *vkshim_taa_create(VkDevice dev, uint32_t family, VkFormat fmt, VkExt
     vkshim_taa *t = calloc(1, sizeof *t);
     if (!t) return NULL;
     t->dev = dev; t->n = n; t->size = size;
+    const char *mq = getenv("LAS_TAA_MOTION");
+    t->better = mq && mq[0] == '1';
     if (!build(t, family, fmt, img, view)) { vkshim_taa_destroy(t); return NULL; }
-    LOGI("taa: on, %ux%u (format %d)", size.width, size.height, (int)fmt);
+    LOGI("taa: on, %ux%u (format %d), %s motion search", size.width, size.height, (int)fmt, t->better ? "better" : "fast");
     return t;
 }
 
@@ -346,16 +398,17 @@ void vkshim_taa_destroy(vkshim_taa *t) {
     if (t->dp) V.DestroyDescriptorPool(d, t->dp, NULL);
     for (int i = 0; i < MAXN; i++) if (t->gfb[i]) V.DestroyFramebuffer(d, t->gfb[i], NULL);
     for (int p = 0; p < 2; p++) {
-        Tex *x[3] = { &t->L[p], &t->M[p], &t->H[p] };
-        for (int k = 0; k < 3; k++) {
+        Tex *x[8] = { &t->L[p], &t->M[p], &t->H[p], &t->L2[p], &t->L3[p], p ? NULL : &t->C, p ? NULL : &t->D, p ? NULL : &t->F };
+        for (int k = 0; k < 8; k++) {
+            if (!x[k]) continue;
             if (x[k]->fb) V.DestroyFramebuffer(d, x[k]->fb, NULL);
             if (x[k]->view) V.DestroyImageView(d, x[k]->view, NULL);
             if (x[k]->img) V.DestroyImage(d, x[k]->img, NULL);
             if (x[k]->mem) V.FreeMemory(d, x[k]->mem, NULL);
         }
     }
+    for (int i = 0; i < 7; i++) if (t->pipe[i]) V.DestroyPipeline(d, t->pipe[i], NULL);
     for (int i = 0; i < 4; i++) {
-        if (t->pipe[i]) V.DestroyPipeline(d, t->pipe[i], NULL);
         if (t->rp[i]) V.DestroyRenderPass(d, t->rp[i], NULL);
     }
     if (t->pl) V.DestroyPipelineLayout(d, t->pl, NULL);

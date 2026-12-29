@@ -1404,6 +1404,10 @@ class MainActivity : Activity() {
             }
             toggle(g, "TAA (experimental)", "Temporal anti-aliasing: smooths jagged and shimmering edges by building each frame from several. Works before the upscaler, with any of them. Expect some blur or ghosting, and turn it off in games with their own TAA. Vulkan games only. Applies the next time the game starts.",
                 { Tweaks.taa(this) }) { Tweaks.setTaa(this, !Tweaks.taa(this)); outView.text = "TAA ${if (Tweaks.taa(this)) "ON" else "OFF"}. Applies the next time the game starts." }
+            part(g, state = { Tweaks.taa(this) }) { p ->
+                if (Tweaks.taa(this)) choices(p, "TAA motion quality", "Better follows movement more closely, with finer and wider-reaching motion search, but costs more GPU time. Applies the next time the game starts.",
+                    listOf("Fast", "Better"), if (Tweaks.taaBetter(this)) 1 else 0) { Tweaks.setTaaBetter(this, it == 1) }
+            }
             if (Prefs.scope == null) command(g, "Test upscaler GPU cost", "Times every upscaler on this phone's GPU, no game needed") { benchUpscalers() }
         }
         group(b, "Display") { g ->
