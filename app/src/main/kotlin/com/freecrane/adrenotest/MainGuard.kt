@@ -27,7 +27,16 @@ object MainGuard {
     }
 
     fun install() {
-        Handler(Looper.getMainLooper()).post {
+        guard(Handler(Looper.getMainLooper()))
+        // Android's cache "uncork" runs on its shared background thread, so that one needs the same guard
+        try {
+            val h = Class.forName("com.android.internal.os.BackgroundThread").getDeclaredMethod("getHandler").invoke(null) as Handler
+            guard(h)
+        } catch (t: Throwable) { GLog.w("GuestHost", "guard: background thread not covered: $t") }
+    }
+
+    private fun guard(handler: Handler) {
+        handler.post {
             while (true) {
                 try {
                     Looper.loop()

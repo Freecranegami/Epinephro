@@ -66,12 +66,16 @@ object GuestPm {
             }
         } catch (t: Throwable) { GLog.w(TAG, "global package manager hook failed: $t") }
         if (cacheCleared) return
-        cacheCleared = true                                   // once per process: repeated refreshes are what upsets Android 13's property cache
-        try {
-            val c = Class.forName("android.app.ApplicationPackageManager")
-            c.getDeclaredMethod("invalidateApplicationInfoCache").also { it.isAccessible = true }.invoke(null)
-        } catch (t: Throwable) {
-            try { PackageManager::class.java.getDeclaredMethod("invalidatePackageInfoCache").invoke(null) } catch (t2: Throwable) { }
+        cacheCleared = true
+        // Empty only this process's copies. Android's own "invalidate" calls are for the system: an app may not write the
+        // shared property behind them, and the attempt leaves a background thread to die later with "cork underflow".
+        for (name in arrayOf("sApplicationInfoCache", "sPackageInfoCache")) {
+            try {
+                val f = PackageManager::class.java.getDeclaredField(name)
+                f.isAccessible = true
+                val cache = f.get(null) ?: continue
+                cache.javaClass.getMethod("clear").invoke(cache)
+            } catch (t: Throwable) { GLog.w(TAG, "could not clear $name: $t") }
         }
     }
 
