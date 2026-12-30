@@ -1312,10 +1312,13 @@ class MainActivity : Activity() {
     // the drawings of the page on screen, so that they can start moving the moment a setting changes
     private var resPicture: ResolutionPicture? = null
     private var framePicture: GeneratedFrames? = null
+    private var resWords: (() -> Unit)? = null      // brings the sentence under the resolution picture up to date
     private fun redraw() {
         val (sw, sh) = Tweaks.screenSize(this)
         val w = Tweaks.resW(this); val h = Tweaks.resH(this)
-        if (w <= 0 || h <= 0) resPicture?.show(sw, sh) else resPicture?.show(w, h)
+        val moved = (if (w <= 0 || h <= 0) resPicture?.show(sw, sh) else resPicture?.show(w, h)) == true
+        // rebuilding the page stalls the screen for a moment: wait until the drawing has finished moving
+        resPicture?.let { if (moved && it.isAttachedToWindow) { holdRefresh(it.moveMs + 40); resWords?.invoke() } }
         framePicture?.show(Tweaks.lsfg(this) && Tweaks.fgReady(this), Tweaks.fgMultiplier(this))
     }
 
@@ -1350,7 +1353,9 @@ class MainActivity : Activity() {
             addView(words)
             contentDescription = "Game resolution $w by $h. $path"
             val card = this
-            live.add { val now = sentence(); words.text = now; card.contentDescription = "Game resolution $w by $h. $now" }
+            val update = { val now = sentence(); words.text = now; card.contentDescription = "Game resolution ${Tweaks.resW(this@MainActivity).takeIf { it > 0 } ?: sw} by ${Tweaks.resH(this@MainActivity).takeIf { it > 0 } ?: sh}. $now" }
+            resWords = update
+            live.add { update() }
         }
         b.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
     }
@@ -2106,7 +2111,7 @@ class MainActivity : Activity() {
     // A switch animates for a moment. Rebuilding the page during that time replaces it with a new, already finished one,
     // which looks like a snap (or a stall just before the end). So page refreshes wait until the animation is over.
     private var holdRefreshUntil = 0L
-    private fun holdRefresh() { holdRefreshUntil = android.os.SystemClock.uptimeMillis() + 320 }
+    private fun holdRefresh(ms: Long = 320) { holdRefreshUntil = android.os.SystemClock.uptimeMillis() + ms }
 
     private fun refreshPage() {
         ui.removeCallbacks(refreshRunnable)

@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.View
+import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 
@@ -20,12 +21,17 @@ abstract class MorphView(ctx: Context, private val key: String, private var targ
     // the same move at an even pace, for anything that is read: a number counts straight to its target
     protected val steady = (lastDrawn["$key#"]?.takeIf { it.size == target.size } ?: target).copyOf()
     protected fun px(dp: Float) = dp * resources.displayMetrics.density
+    // how long a move takes, how the shapes bounce, and how early the numbers arrive (1 = with the shapes)
+    open val moveMs: Long get() = 450
+    protected open val bounce: Interpolator get() = OvershootInterpolator(1.1f)
+    protected open val countShare: Float get() = 1f
 
-    // starts moving straight away, without waiting for the page to be drawn again
-    protected fun moveTo(next: FloatArray) {
-        if (next.contentEquals(target)) return
+    // starts moving straight away, without waiting for the page to be drawn again; true if there was anything to move
+    protected fun moveTo(next: FloatArray): Boolean {
+        if (next.contentEquals(target)) return false
         target = next
         go()
+        return true
     }
 
     private fun go() {
@@ -35,15 +41,16 @@ abstract class MorphView(ctx: Context, private val key: String, private var targ
         val to = target.copyOf()
         if (from.contentEquals(to) && fromSteady.contentEquals(to)) { lastDrawn[key] = to; lastDrawn["$key#"] = to; return }
         run = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 450
+            duration = moveMs
             interpolator = LinearInterpolator()     // numbers change at an even pace; only the shapes get the bounce
-            val bounce = OvershootInterpolator(1.1f)
+            val shape = bounce
             addUpdateListener {
                 val s = it.animatedFraction
-                val f = bounce.getInterpolation(s)
+                val f = shape.getInterpolation(s)
+                val n = (s / countShare).coerceAtMost(1f)
                 for (i in value.indices) {
                     value[i] = from[i] + (to[i] - from[i]) * f
-                    steady[i] = fromSteady[i] + (to[i] - fromSteady[i]) * s
+                    steady[i] = fromSteady[i] + (to[i] - fromSteady[i]) * n
                 }
                 lastDrawn["$key#"] = steady.copyOf()
                 lastDrawn[key] = value.copyOf()     // a rebuilt page carries on from here
@@ -61,9 +68,18 @@ abstract class MorphView(ctx: Context, private val key: String, private var targ
 class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, private val screenH: Int, w: Int, h: Int,
                         private val fill: Int, private val onFill: Int, private val line: Int) :
     MorphView(ctx, key, floatArrayOf(w.toFloat(), h.toFloat())) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // linear and subpixel text: a number that changes size every frame must not snap from one hinted size to the next
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+
+    // a spring: well past the new size, back under it, and settled
+    override val moveMs: Long get() = 700
+    override val bounce: Interpolator get() = Interpolator { s -> if (s >= 1f) 1f else 1f - kotlin.math.exp(-5f * s) * kotlin.math.cos(11f * s) }
+    override val countShare: Float get() = 0.7f
 
     fun show(w: Int, h: Int) = moveTo(floatArrayOf(w.toFloat(), h.toFloat()))
+
+    // the view is bigger than the screen it draws, so that the picture has room to spring past a full screen
+    private val room = 1.16f
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
@@ -71,16 +87,18 @@ class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, pri
     }
 
     override fun onDraw(c: Canvas) {
+        val width = this.width / room; val height = this.height / room      // the screen's outline
+        val left = (this.width - width) / 2; val top = (this.height - height) / 2
+        c.translate(left, top)
         val edge = px(1f)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = px(1.5f); paint.color = line
         paint.pathEffect = DashPathEffect(floatArrayOf(px(6f), px(5f)), 0f)
         c.drawRoundRect(edge, edge, width - edge, height - edge, px(20f), px(20f), paint)
         paint.pathEffect = null
 
-        var fw = value[0] / screenW; var fh = value[1] / screenH
-        val over = maxOf(1f, fw, fh)            // a picture larger than the screen is shown filling it
-        fw /= over; fh /= over
-        val w = width * fw; val h = height * fh
+        // a picture larger than the screen is shown filling it (judged by the steady size, so that the bounce is not cancelled)
+        val over = maxOf(1f, steady[0] / screenW, steady[1] / screenH)
+        val w = width * (value[0] / screenW / over).coerceIn(0f, room); val h = height * (value[1] / screenH / over).coerceIn(0f, room)
         val x = (width - w) / 2; val y = (height - h) / 2
         paint.style = Paint.Style.FILL; paint.color = fill
         c.drawRoundRect(x, y, x + w, y + h, px(20f), px(20f), paint)
@@ -88,6 +106,7 @@ class ResolutionPicture(ctx: Context, key: String, private val screenW: Int, pri
         val text = "${Math.round(steady[0])} × ${Math.round(steady[1])}"
         paint.color = onFill; paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        paint.fontFeatureSettings = "tnum"      // equal-width digits, so the centred number does not shuffle sideways
         var sw = steady[0] / screenW; var sh = steady[1] / screenH
         val sOver = maxOf(1f, sw, sh); sw /= sOver; sh /= sOver
         paint.textSize = minOf(px(30f), height * sh * 0.4f, width * sw / 7f)
