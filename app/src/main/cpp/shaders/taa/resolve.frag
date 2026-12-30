@@ -59,7 +59,8 @@ void main() {
     if (worst > 1.0) h = mid + off / worst;
     alpha = mix(alpha, 0.3, clamp(length(d * pc.p.zw) / 24.0, 0.0, 1.0));
     if (still.a < 0.5 || any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) alpha = 1.0;   // nothing to remember yet
-    // weighted by brightness, so a flickering highlight does not dominate
-    float wc = alpha / (1.0 + c.x), wh = (1.0 - alpha) / (1.0 + h.x);
-    o = vec4(toRGB((c * wc + h * wh) / (wc + wh)), 1.0);
+    // text and its outline: old colour that still differs strongly after the clamp is mostly left behind, or it shows as
+    // a dark shade around letters. (No weighting by brightness either: that favoured the darker of the two.)
+    alpha = max(alpha, 0.75 * smoothstep(0.2, 0.5, abs(h.x - c.x)));
+    o = vec4(toRGB(mix(h, c, alpha)), 1.0);
 }

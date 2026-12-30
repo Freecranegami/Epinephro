@@ -249,6 +249,11 @@ object Tweaks {
     fun taaBetter(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("taa_motion_better", false)
     fun setTaaBetter(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("taa_motion_better", on).commit() }
 
+    // how much the TAA result is sharpened: an index into taaSharps
+    val taaSharps = floatArrayOf(0f, 0.5f, 1.0f, 1.6f)
+    fun taaSharp(ctx: Context): Int = Prefs.get(ctx).getInt("taa_sharp", 2).coerceIn(0, taaSharps.size - 1)
+    fun setTaaSharp(ctx: Context, i: Int) { Prefs.get(ctx).edit().putInt("taa_sharp", i).commit() }
+
     fun drsLock(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("drs_lock", false)
     fun setDrsLock(ctx: Context, on: Boolean) { Prefs.get(ctx).edit().putBoolean("drs_lock", on).commit() }
 
@@ -315,6 +320,7 @@ object Tweaks {
                 Os.setenv("LAS_HDR_BOOST", hdrBoost(ctx).toString(), true)
             }
             Os.setenv("LAS_TAA", if (taa(ctx)) "1" else "0", true)
+            Os.setenv("LAS_TAA_SHARP", taaSharps[taaSharp(ctx)].toString(), true)
             Os.setenv("LAS_TAA_MOTION", if (taaBetter(ctx)) "1" else "0", true)
             Os.setenv("LAS_DEPTHDIAG", "0", true)
             Os.setenv("LAS_DEPTHCAP", if (depthCap(ctx)) "1" else "0", true)
