@@ -2055,6 +2055,9 @@ class MainActivity : Activity() {
     }
 
     private fun toolsPage(box: LinearLayout) {
+        header(box, "Updates")
+        toggle(box, "Check for updates", "Looks on GitHub for a newer release when the app starts. Nothing is downloaded by itself.", { UpdateCheck.enabled(this) }) { UpdateCheck.setEnabled(this, !UpdateCheck.enabled(this)) }
+        action(box, "Check now", "You have version ${UpdateCheck.installed(this)}", opens = false) { checkForUpdate(asked = true) }
         header(box, "Games")
         action(box, "Import game", "APK files and OBB") { pickApk() }
         command(box, "Imported list", "What was imported and how it was read") { showImported(outView) }
@@ -2620,7 +2623,47 @@ class MainActivity : Activity() {
             if (auto != null) autoLaunch(auto)
             val play = intent?.getStringExtra("play")
             if (play != null) playGame(play)
+            if (auto == null && play == null && UpdateCheck.enabled(this) && !UpdateCheck.checkedThisRun) checkForUpdate(asked = false)
         }
+    }
+
+    // At start-up this says nothing unless there is a newer release; asked for by hand it always answers.
+    private fun checkForUpdate(asked: Boolean) {
+        UpdateCheck.checkedThisRun = true
+        if (asked) outView.text = "Checking GitHub for a newer release..."
+        val have = UpdateCheck.installed(this)
+        Thread {
+            val found = runCatching { UpdateCheck.latest() }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val r = found.getOrNull()
+                if (r == null) { if (asked) outView.text = "Couldn't check for updates: ${found.exceptionOrNull()?.message}"; return@runOnUiThread }
+                val isNew = UpdateCheck.newer(r.tag, have)
+                // the Actions build ("Epinephro Dev") shows the window on a manual check even when nothing is newer, to try it out
+                if (isNew || (asked && packageName == "com.freecrane.adrenotest")) { if (asked) outView.text = ""; offerUpdate(r, have) }
+                else if (asked) outView.text = "You have the newest release ($have)."
+            }
+        }.start()
+    }
+
+    private fun offerUpdate(r: UpdateCheck.Release, have: String) {
+        val never = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = "Don't show again"; isChecked = !UpdateCheck.enabled(this@MainActivity)
+        }
+        val holder = android.widget.FrameLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(never) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Update available")
+            .setMessage("${r.name} is on GitHub. You have version $have.")
+            .setView(holder)
+            .setPositiveButton("Open release page") { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(r.url))) }
+                catch (_: Throwable) { outView.text = "No browser found. The release is at ${r.url}" }
+            }
+            .setNegativeButton("Not now") { _, _ ->
+                UpdateCheck.setEnabled(this, !never.isChecked)
+                if (never.isChecked) { outView.text = "Update checks are off. Turn them back on under Tools and logs."; refreshPage() }
+            }
+            .show()
     }
 
     private var drawerSlide: android.view.View? = null
