@@ -1460,7 +1460,7 @@ class MainActivity : Activity() {
             fun words(on: Boolean) = if (on) "Filled: frames the game draws. Outlined: frames made in between" else "The frames the game draws. Turn it on to see where the made ones go"
             val caption = picture(g, frames, words(making))
             live.add { caption.text = words(Tweaks.lsfg(this) && Tweaks.fgReady(this)) }
-            val engines = choices(g, "Frame generation engine", "Win-FG and ZeroFG (experimental) are built in; Lossless needs your Lossless.dll", listOf("Lossless", "Win-FG", "ZeroFG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
+            val engines = choices(g, "Frame generation engine", "Lossless needs your Lossless.dll; the other two are built in", listOf("Lossless", "Win-FG", "ZeroFG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
             // which upstream release each bundled engine was taken from
             fun engineVersion() = when (Tweaks.fgEngine(this)) { 1 -> "Win-FG 0.3.0"; 2 -> "ZeroFG 1.3"; else -> "lsfg-vk 1.0, modified" }
             val version = label(engineVersion(), 12f, cSub).apply { setPadding(0, dp(8), 0, 0) }
