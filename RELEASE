@@ -1,46 +1,27 @@
-v1.0
-Epinephro 1.0
+v1.1
+Epinephro 1.1
 new
-The first full release. **Install it over your current version. Don't uninstall**, so your games, saves and settings stay.
+**Install it over your current version. Don't uninstall**, so your games, saves and settings stay.
 
 Package name: com.freecrane.epinephro
 
-## Before you update
+## Fixed
 
-- **Android 10 or newer is now required.**
-- **This release is signed with a new, private key.** It installs over Beta 3.1 as a normal update, but you can't go back to an older version without uninstalling.
-- **No Vulkan driver is shipped any more.** If you used the built-in one, it stays on your phone. New installs use the phone's driver until you download or import one.
+- Games could crash at start with a "cork underflow" error.
 
 ## New
 
-- **Redesigned app** in Material 3 Expressive: settings grouped by category, options shown only when they apply, and new animations.
-- **Appearance page:** light, dark or system theme, and 12 accent colours.
-- **Download drivers inside the app**, from GitHub.
-- **Diagnostics:** choose Light, Normal or Detailed logging for each game, and copy that game's own log. The default is Light, which records very little: **set a game to Normal before reproducing a bug.**
-- **Licences page** with the texts of everything bundled.
-
-## Fixed
-
-- Settings pages that games open (such as all files access) now open for Epinephro instead of bouncing back to the game.
-- Game downloads that failed straight away should now work. Please report any that still do.
-- Fixed more places where a game could be refused by Android for using its own package name.
+- **ZeroFG**, a second built-in frame generation engine, with 2x, 3x and 4x and a frame rate cap. It needs a driver with Vulkan 1.3.
+- **Even frame pacing** for frame generation, on by default. If frame generation feels laggy, try turning it off.
+- **TAA (experimental):** smooths jagged and shimmering edges, with two motion quality levels and a sharpness setting. Off by default; expect some blur or ghosting.
+- **Update check:** the app now tells you when there is a newer release on GitHub. You can turn it off.
+- **Licences page:** a link to each project.
 
 ## Changed
 
-- The app's native code is now built with optimisation.
-- Stretch to fit is now off by default.
-- Focus guard is always on.
-- The on-screen gamepad's stick now updates 30 times a second by default (changeable under Controls).
-
-## Removed
-
-- The bundled driver, the old basic launcher and the **CRT: Winlator** effect.
+- EGSR's "Texture sharpness" is now called "Detail sharpness".
+- Various smaller improvements.
 
 ## Experimental
 
-- The screen recorder, depth capture and the depth effects.
-
-## Known limits
-
-- Native Vulkan games remain the best supported. OpenGL games through ANGLE are still limited.
-- Online games and games with licence checks may not run.
+- TAA, the screen recorder, depth capture and the depth effects.
