@@ -27,7 +27,7 @@
 extern int vkshim_lsfg_wanted(void);
 extern void *vkshim_real_proc(const char *name);
 
-#define RING 4            /* slots for jobs and fences (only one job is outstanding at a time) */
+#define RING 4            /* jobs that can be outstanding (the render thread allows one waiting besides the one in hand) */
 
 static pthread_mutex_t q_mu;                          /* the queue */
 static pthread_once_t q_once = PTHREAD_ONCE_INIT;
@@ -36,7 +36,7 @@ static pthread_cond_t j_work = PTHREAD_COND_INITIALIZER, j_done = PTHREAD_COND_I
 static struct vkshim_pace_job jobs[RING];
 static unsigned j_head, j_tail;                       /* pushed, finished */
 static int started;
-static int hurry;                                     /* a flush is waiting: show what is left at once */
+static int hurry;                                     /* the render thread is blocked until a group is done */
 static int last_error;                                /* the newest failed present, for the render thread */
 
 static VkDevice f_dev;
@@ -76,17 +76,15 @@ void vkshim_pace_unlock(void) {
     pthread_mutex_unlock(&q_mu);
 }
 
-static void wait_pending(int rush) {
+static void wait_pending(unsigned most) {
     pthread_mutex_lock(&j_mu);
-    while (j_head != j_tail) { hurry = rush; pthread_cond_wait(&j_done, &j_mu); }
+    while (j_head - j_tail > most) { hurry = 1; pthread_cond_wait(&j_done, &j_mu); }
     hurry = 0;
     pthread_mutex_unlock(&j_mu);
 }
 
-/* Before the next group is handed over the last one has to be on screen, so the game is never a whole frame ahead of the picture
- * (that would be felt as input lag). The spacing is kept: the wait is at most what is left of the group. */
-void vkshim_pace_wait(void) { if (started) wait_pending(0); }
-void vkshim_pace_flush(void) { if (started) wait_pending(1); }
+void vkshim_pace_wait(void) { if (started) wait_pending(1); }
+void vkshim_pace_flush(void) { if (started) wait_pending(0); }
 
 int vkshim_pace_error(void) { return __atomic_exchange_n(&last_error, 0, __ATOMIC_RELAXED); }
 
@@ -126,9 +124,10 @@ static void *present_thread(void *unused) {
         }
         for (uint32_t i = 0; i < j.count; i++) {
             pthread_mutex_lock(&j_mu);
-            const int behind = hurry;
+            const int behind = hurry;                   /* we are holding the game up: show the rest at once */
+            const int backlog = j_head - j_tail > 1;    /* the next frame is already waiting: catch up at half spacing */
             pthread_mutex_unlock(&j_mu);
-            const int64_t due = at + step * (int64_t)i;
+            const int64_t due = at + (backlog ? step / 2 : step) * (int64_t)i;
             if (step && !behind && due > now_ns()) sleep_until(due);
             VkPresentInfoKHR p = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &j.wait[i],
                 .swapchainCount = 1, .pSwapchains = &j.swapchain, .pImageIndices = &j.image[i] };
@@ -191,7 +190,7 @@ int vkshim_pace_push(VkDevice dev, struct vkshim_pace_job *j) {
 /* The device is going away: its fences go first. */
 void vkshim_pace_device_gone(VkDevice dev) {
     if (!started || dev != f_dev) return;
-    wait_pending(1);
+    wait_pending(0);
     for (int i = 0; i < RING; i++) if (fences[i]) { DestroyFence(dev, fences[i], NULL); fences[i] = VK_NULL_HANDLE; }
     f_dev = VK_NULL_HANDLE;
 }
