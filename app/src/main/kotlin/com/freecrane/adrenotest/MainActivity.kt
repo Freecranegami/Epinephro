@@ -2040,15 +2040,49 @@ class MainActivity : Activity() {
     } catch (t: Throwable) { false }
 
     // The licence texts of everything that travels inside the APK (assets/licenses, one file each, "Name - Licence").
+    // where each part comes from, by the start of its licence file's name (the effects bundle has many sources: no one link)
+    private val projects = mapOf(
+        "Epinephro" to "Freecranegami/Epinephro",
+        "AMD FidelityFX CAS" to "GPUOpen-Effects/FidelityFX-CAS",
+        "AMD FidelityFX FSR 1" to "GPUOpen-Effects/FidelityFX-FSR",
+        "ANGLE" to "google/angle",
+        "FusionHUD by The412Banner" to "The412Banner/FusionHUD",
+        "MWSR by Bruno Martin" to "linckosz/moonlight-web",
+        "Material Components, AndroidX, Kotlin" to "material-components/material-components-android",
+        "ReShade FX compiler" to "crosire/reshade",
+        "Rendu (FXAA)" to "kosua20/Rendu",
+        "SMAA" to "iryoku/smaa",
+        "SPIRV-Headers" to "KhronosGroup/SPIRV-Headers",
+        "Snapdragon Game Super Resolution" to "SnapdragonGameStudios/snapdragon-gsr",
+        "Win-FG" to "The412Banner/win-fg",
+        "ZeroFG" to "ZeroFGLabs/ZeroFG",
+        "dxbc (DXVK)" to "doitsujin/dxvk",
+        "libadrenotools" to "bylaws/libadrenotools",
+        "liblinkernsbypass" to "bylaws/liblinkernsbypass",
+        "lsfg-vk" to "PancakeTAS/lsfg-vk",
+        "pe-parse" to "trailofbits/pe-parse",
+        "stb_image" to "nothings/stb",
+        "volk" to "zeux/volk",
+    )
+
+    private fun openLink(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+        catch (_: Throwable) { outView.text = "No browser found. The address is $url" }
+    }
+
     private fun licencesPage(box: LinearLayout) {
-        box.addView(label("Epinephro is built on other people's work. Each part keeps its own licence. The source is at github.com/Freecranegami/Epinephro.", 14f, cSub).apply { setPadding(dp(8), dp(4), dp(8), dp(12)) })
+        box.addView(label("Created by Freecranegami · Licensed under GPL-3.0", 16f, cText, true).apply { setPadding(dp(8), dp(4), dp(8), dp(4)) })
+        box.addView(label("Epinephro is built on other people's work. Each part keeps its own licence.", 14f, cSub).apply { setPadding(dp(8), 0, dp(8), dp(12)) })
         group(box, null) { g ->
             for (file in (assets.list("licenses") ?: emptyArray()).sortedWith(compareBy({ !it.startsWith("Epinephro") }, { it.lowercase() }))) {
                 val name = file.removeSuffix(".txt")
                 val title = name.substringBefore(" - ")
                 action(g, title, name.substringAfter(" - ", "").ifEmpty { null }) {
                     val text = try { assets.open("licenses/$file").bufferedReader().use { it.readText() } } catch (t: Throwable) { "Couldn't read this licence." }
-                    sheet(title, null) { sheetBox, _ -> sheetBox.addView(label(text, 12f, cSub).apply { setPadding(dp(8), 0, dp(8), 0) }) }
+                    sheet(title, null) { sheetBox, _ ->
+                        projects[title]?.let { repo -> action(sheetBox, "View project", "github.com/$repo", opens = false) { openLink("https://github.com/$repo") } }
+                        sheetBox.addView(label(text, 12f, cSub).apply { setPadding(dp(8), 0, dp(8), 0) })
+                    }
                 }
             }
         }
