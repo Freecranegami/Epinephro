@@ -70,7 +70,7 @@ On import the app names the engine from the game's libraries (the Game page show
 
 | Engine | How it starts | Draws with | Notes |
 |---|---|---|---|
-| Native engines with a `NativeActivity` (own engines such as RDR, Unreal, Defold) | the game's own activity | Vulkan or OpenGL ES | the path used for RDR |
+| Native engines with a `NativeActivity` (own engines, Unreal, Defold) | the game's own activity | Vulkan or OpenGL ES | |
 | Unity (classic Activity entry) | the game's own launcher activity, so its Application class, Firebase and other startup providers run (modes 3 and 4 of the launch dialog use the older launcher, where the app creates the Unity player itself) | Vulkan or OpenGL ES | Subway Surfers crashed on the older launcher: Firebase found no messaging component |
 | Unity 6 / 2023 with the GameActivity entry | the game's own activity (not the Unity player path) | Vulkan or OpenGL ES | detected by the activity's `lib_name` setting |
 | Cocos2d-x, Cocos Creator, libGDX, SDL, GameMaker, Solar2D, Godot, Mono/MonoGame, others with a plain Java activity | the manifest's launcher activity, run as it is | mostly OpenGL ES (Godot and some SDL games: Vulkan) | before this, such games ended at "no supported launcher" |
@@ -233,4 +233,4 @@ Epinephro ships no Vulkan driver. Drivers you download or import yourself and th
 
 ## ⚖️ Disclaimer
 
-Epinephro is not affiliated with Qualcomm, AMD, NVIDIA, Rockstar, Netflix, THS (Lossless Scaling) or any game publisher. Bring your own legitimately obtained games and your own `Lossless.dll`. It does not bypass any licence or Google Play checks. Use it at your own risk: it modifies how games talk to your GPU and may crash them or your phone's graphics stack.
+Epinephro is not affiliated with Qualcomm, AMD, NVIDIA, THS (Lossless Scaling) or any game publisher. Bring your own legitimately obtained games and your own `Lossless.dll`. It does not bypass any licence or Google Play checks. Use it at your own risk: it modifies how games talk to your GPU and may crash them or your phone's graphics stack.

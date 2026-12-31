@@ -177,7 +177,7 @@ object Tweaks {
     fun setRcasPercent(ctx: Context, v: Int) { Prefs.get(ctx).edit().putInt("rcas_pct", v.coerceIn(0, 100)).commit() }
     // EGSR tunables: boost x100, limit x1000, edge threshold x1000, margin x1000, compare 0/1
     val ep2Defaults = intArrayOf(200, 20, 4, 150, 0, 150, 20, 150, 20)   // 5..7: texture sharpness x100, texture clamp x1000, tap offset x100, 8: texture noise floor x1000
-    // Looks for EGSR (all nine settings; the compare switch, index 4, is left alone). Measured in the lab on GTA V and RDR frames, x1.5 upscale:
+    // Looks for EGSR (all nine settings; the compare switch, index 4, is left alone). Measured in the lab on game frames, x1.5 upscale:
     // Crisp matches FSR 1 + RCAS in sharpness (1.07) with less ringing (0.12 against 0.17) and about 0.7 dB closer to the original; Punchy is a little
     // stronger than FSR 1 (sharpness 1.11, ringing 0.18).
     val ep2Looks = listOf(
