@@ -1267,7 +1267,7 @@ class MainActivity : Activity() {
     }
 
     // A setting with a few fixed values: they are all on the row, the chosen one filled, so no dialog is needed.
-    private fun choices(b: LinearLayout, title: String, sub: String?, labels: List<String>, current: Int, perRow: Int = labels.size, icons: IntArray? = null, onPick: (Int) -> Unit) {
+    private fun choices(b: LinearLayout, title: String, sub: String?, labels: List<String>, current: Int, perRow: Int = labels.size, icons: IntArray? = null, onPick: (Int) -> Unit): LinearLayout {
         val c = card(b, null)
         c.orientation = LinearLayout.VERTICAL
         c.gravity = android.view.Gravity.START
@@ -1307,6 +1307,7 @@ class MainActivity : Activity() {
             }
             c.addView(whole, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (r == 0) 10 else 2) })
         }
+        return c
     }
 
     // the drawings of the page on screen, so that they can start moving the moment a setting changes
@@ -1407,7 +1408,7 @@ class MainActivity : Activity() {
                 toggle(g, ad("FSR half precision"), "Runs the FSR upscale in 16-bit maths, which is faster on Adreno GPUs. Turn it off if the picture shows odd colours or noise. Applies the next time the game starts.",
                     { Tweaks.fsrHalf(this) }) { Tweaks.setFsrHalf(this, !Tweaks.fsrHalf(this)); outView.text = "FSR half precision ${if (Tweaks.fsrHalf(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             }
-            toggle(g, "TAA (experimental)", "Temporal anti-aliasing: smooths jagged and shimmering edges by building each frame from several. Works before the upscaler, with any of them. Expect some blur or ghosting, and turn it off in games with their own TAA. Vulkan games only. Applies the next time the game starts.",
+            toggle(g, "TAA (experimental)", "Temporal anti-aliasing: smooths jagged and shimmering edges by building each frame from several. Works before the upscaler, with any of them. Expect some blur or ghosting, and turn it off in games with their own TAA. Applies the next time the game starts.",
                 { Tweaks.taa(this) }) { Tweaks.setTaa(this, !Tweaks.taa(this)); outView.text = "TAA ${if (Tweaks.taa(this)) "ON" else "OFF"}. Applies the next time the game starts." }
             part(g, state = { Tweaks.taa(this) }) { p ->
                 if (Tweaks.taa(this)) {
@@ -1459,7 +1460,12 @@ class MainActivity : Activity() {
             fun words(on: Boolean) = if (on) "Filled: frames the game draws. Outlined: frames made in between" else "The frames the game draws. Turn it on to see where the made ones go"
             val caption = picture(g, frames, words(making))
             live.add { caption.text = words(Tweaks.lsfg(this) && Tweaks.fgReady(this)) }
-            choices(g, "Frame generation engine", "Win-FG and ZeroFG (experimental) are built in; Lossless needs your Lossless.dll", listOf("Lossless", "Win-FG", "ZeroFG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
+            val engines = choices(g, "Frame generation engine", "Win-FG and ZeroFG (experimental) are built in; Lossless needs your Lossless.dll", listOf("Lossless", "Win-FG", "ZeroFG"), Tweaks.fgEngine(this)) { Tweaks.setFgEngine(this, it) }
+            // which upstream release each bundled engine was taken from
+            fun engineVersion() = when (Tweaks.fgEngine(this)) { 1 -> "Win-FG 0.3.0"; 2 -> "ZeroFG 1.3"; else -> "lsfg-vk 1.0, modified" }
+            val version = label(engineVersion(), 12f, cSub).apply { setPadding(0, dp(8), 0, 0) }
+            engines.addView(version)
+            live.add { version.text = engineVersion() }
             part(g, state = { listOf(Tweaks.lsfg(this) && Tweaks.fgReady(this), Tweaks.fgEngine(this)) }) { p ->
                 if (Tweaks.lsfg(this) && Tweaks.fgReady(this)) {
                     if (Tweaks.fgEngine(this) == 2) zeroFgSettings(p)
