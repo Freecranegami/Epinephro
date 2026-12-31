@@ -197,7 +197,7 @@ object Tweaks {
     // Lock the game's dynamic resolution (its scene size is kept at the largest step). Default off.
     // Frame generation quality: false = performance (lighter shaders), true = quality. Flow scale in steps of 0.05 (0..20).
     // Frame generation engine: 0 = Lossless Scaling (needs Lossless.dll), 1 = Win-FG, 2 = ZeroFG (both built in, no import)
-    val fgEngines = listOf("Lossless Scaling (needs Lossless.dll)", "Win-FG (built in, nothing to import)", "ZeroFG (built in, experimental)")
+    val fgEngines = listOf("Lossless Scaling (needs Lossless.dll)", "Win-FG (built in, nothing to import)", "ZeroFG (built in)")
     fun fgEngine(ctx: Context): Int = Prefs.get(ctx).getInt("fg_engine", 0).coerceIn(0, 2)
     fun setFgEngine(ctx: Context, e: Int) { Prefs.get(ctx).edit().putInt("fg_engine", e.coerceIn(0, 2)).commit() }
     // Win-FG's own settings (kept apart from the Lossless Scaling ones)

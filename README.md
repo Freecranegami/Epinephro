@@ -33,7 +33,7 @@ Because the app sits between the game and the GPU, it can also do things the gam
 | 🔍 | **Upscalers**: render the game at a lower resolution and scale it up with **SGSR 1**, **SGSR Quality**, **FSR 1**, **MWSR**, **EGSR**, **EGSR-CAS**, or the cheap **Smooth Bilinear**, **Bicubic** and **Bicubic Sharp** |
 | 🎨 | **EpiShaders**: ReShade-style effects (sharpening, anti-aliasing, colour, bloom, CRT and more) on top of any game |
 | 🌫️ | **Depth effects** (experimental): ambient occlusion, colour bounce, haze and fog that use the game's own depth buffer |
-| ⏩ | **Frame generation**: in-between frames for the game's own, with the built-in Win-FG or ZeroFG (experimental) engine or, if you import your own `Lossless.dll`, Lossless Scaling's |
+| ⏩ | **Frame generation**: in-between frames for the game's own, with the built-in Win-FG or ZeroFG engine or, if you import your own `Lossless.dll`, Lossless Scaling's |
 | 🔺 | **OpenGL ES via ANGLE** (experimental): run OpenGL ES games by translating them to Vulkan, through our layer and your custom driver |
 | 🎮 | **Virtual Xbox 360 controller**: on-screen sticks and buttons with a layout editor |
 | 🎥 | **Performance overlay and screen recorder** (recorder experimental): FPS, load and temperatures on screen, and video recording with optional game sound |
@@ -105,7 +105,7 @@ The generator is the algorithm of Lossless Scaling's frame generation (LSFG), po
 
 **Win-FG** is the built-in alternative: an optical-flow frame generator written from published algorithms, with nothing to import. Choose it under *Frame generation engine*; it has its own *Win-FG settings* (method, flow detail, camera-motion correction and an optional HUD box), separate from the Lossless Scaling ones. An *Automatic UI lock* (on by default) copies every pixel that is identical in both real frames, so HUD, text and icons are never warped by the flow. It runs the same way (copy the frame, generate, present both), so the notes above about GPU cost and delay apply to it too.
 
-**ZeroFG** (experimental) is the other built-in engine, from [ZeroFGLabs](https://github.com/ZeroFGLabs/ZeroFG). Its *ZeroFG settings* are a multiplier (2x, 3x or 4x), a cap on the game's own frame rate, and automatic or compatibility shaders. It needs a driver with Vulkan 1.3; where there is none, the game shows its normal frames and the guest log says why. 3x and 4x need a fast phone and a high refresh screen. At the Normal diagnostics level the guest log reports how long a generated frame takes.
+**ZeroFG** is the other built-in engine, from [ZeroFGLabs](https://github.com/ZeroFGLabs/ZeroFG). Its *ZeroFG settings* are a multiplier (2x, 3x or 4x), a cap on the game's own frame rate, and automatic or compatibility shaders. It needs a driver with Vulkan 1.3; where there is none, the game shows its normal frames and the guest log says why. 3x and 4x need a fast phone and a high refresh screen. At the Normal diagnostics level the guest log reports how long a generated frame takes.
 
 **Even frame pacing** (on by default, all three engines): the generated frames and the game's own are presented from a thread of their own, spread over the game's frame time, instead of back to back on the game's thread. A game that chains extra information to its present is shown the old way. Turn it off if a game freezes or crashes with frame generation.
 
@@ -128,6 +128,7 @@ Games sometimes check what hardware they run on. The app can report a different 
 - **Screen recorder (experimental):** switch it on in a game's settings (or the defaults) and a separate notification, with Start and Stop, appears while the game runs. The Vulkan layer copies each frame the game presents (after the upscaler and effects) on the GPU into the input surface of the phone's hardware video encoder (HEVC by default, H.264 or AV1 on request), so the game's CPU time is untouched and our overlays and notifications are never in the video. Size (same as the game, 1080p, 720p, 480p), frame rate (30 or 60), quality and format are settings. Files go to `Epinephro/Screenrecords` on the phone's storage. *Record game sound* adds the game's audio; Android asks for permission the first time, and the microphone is not recorded. Games that draw with OpenGL ES need ANGLE on (they then go through the same layer). A recording that is cut off by a crash is not saved; the encoder drops frames instead of ever making the game wait.
 - **Focus guard** (always on): keeps a game running when the notification shade opens.
 - **App crash report:** if Epinephro itself closes, the next start writes why to `Epinephro/logs/latestappcrash.txt`.
+- **Update check:** when the app starts it asks GitHub whether there is a newer release, and if there is, offers to open its release page. It can be turned off under *Tools and logs*.
 - **Licences:** the licence texts of everything bundled can be read inside the app.
 - **Diagnostics:** each game has a logging level (Light, Normal or Detailed) and keeps its own last guest log.
 - **Guest log:** a one-tap log of the game's run, which makes debugging possible.
